@@ -16,6 +16,7 @@ pub(super) struct Server {
     client: Client,
     headers: HeaderMap,
     secret: String,
+    own_login: bool,
 }
 
 // 不走系统代理，解析器没有回退路径。所有目录和媒体共用本次连接核准的地址。
@@ -62,10 +63,10 @@ fn required(value: Option<String>) -> Checked<String> {
         .ok_or(())
 }
 
-fn auth(config: LibraryConfig) -> Checked<(HeaderMap, Option<String>, String)> {
+fn auth(config: LibraryConfig, device: &str) -> Checked<(HeaderMap, Option<String>, String)> {
     let mut headers = HeaderMap::new();
     let version = env!("CARGO_PKG_VERSION");
-    let device = opaque()?;
+
     let mut user = None;
     let secret = match config.kind {
         Kind::WebDav => {
@@ -114,7 +115,7 @@ fn auth(config: LibraryConfig) -> Checked<(HeaderMap, Option<String>, String)> {
 }
 
 impl Server {
-    pub async fn connect(config: LibraryConfig) -> Checked<Self> {
+    pub async fn connect(mut config: LibraryConfig) -> Checked<Self> {
         let kind = config.kind;
         if config.url.len() > 4096 || config.url.contains('\\') {
             return Err(());
@@ -133,7 +134,7 @@ impl Server {
         if kind == Kind::Emby && !base.path().to_ascii_lowercase().ends_with("/emby/") {
             base = base.join("emby/").map_err(|_| ())?;
         }
-        let (headers, user, secret) = auth(config)?;
+        let device = opaque()?;
         let pin = Pin {
             host: base.host_str().ok_or(())?.to_owned(),
             addresses: network_policy::resolve_target(&base, true)
@@ -153,7 +154,45 @@ impl Server {
         let client = net_pool::apply_transport_defaults(builder)
             .build()
             .map_err(|_| ())?;
+        // Only a fixed endpoint on the pinned, redirect-free client may receive
+        // the password. The server-issued token remains in this Rust session.
+        let own_login = matches!(kind, Kind::Emby | Kind::Jellyfin)
+            && config.token.as_deref().unwrap_or_default().is_empty();
+        if own_login {
+            let username = required(config.username.take())?;
+            let password = required(config.password.take())?;
+            let scheme = if kind == Kind::Emby {
+                "Emby"
+            } else {
+                "MediaBrowser"
+            };
+            let auth_header = format!(
+                r#"{scheme} Client="HGhubX", Device="HGhubX", DeviceId="{device}", Version="{}""#,
+                env!("CARGO_PKG_VERSION")
+            );
+            let target = base.join("Users/AuthenticateByName").map_err(|_| ())?;
+            let response = client
+                .post(target)
+                .header(header::AUTHORIZATION, sensitive(&auth_header)?)
+                .header(header::ACCEPT, "application/json")
+                .header(header::ACCEPT_ENCODING, "identity")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(serde_json::json!({"Username":username,"Pw":password}).to_string())
+                .send()
+                .await
+                .map_err(|_| ())?;
+            if !response.status().is_success() {
+                return Err(());
+            }
+            let result: serde_json::Value =
+                serde_json::from_slice(&read(response, 1024 * 1024, false).await?)
+                    .map_err(|_| ())?;
+            config.token = Some(result["AccessToken"].as_str().ok_or(())?.to_owned());
+            config.user_id = Some(result["User"]["Id"].as_str().ok_or(())?.to_owned());
+        }
+        let (headers, user, secret) = auth(config, &device)?;
         Ok(Self {
+            own_login,
             base,
             kind,
             user,
@@ -226,4 +265,26 @@ pub(super) async fn read(mut response: Response, limit: usize, media: bool) -> C
         return Err(());
     }
     Ok(data)
+}
+
+// Never log out a caller-supplied token. Best effort for logins created here,
+// including connections whose first directory request failed.
+impl Drop for Server {
+    fn drop(&mut self) {
+        if !self.own_login {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let Ok(url) = self.base.join("Sessions/Logout") else {
+            return;
+        };
+        let Ok(request) = self.request(Method::POST, url) else {
+            return;
+        };
+        runtime.spawn(async move {
+            let _ = request.timeout(Duration::from_secs(4)).send().await;
+        });
+    }
 }

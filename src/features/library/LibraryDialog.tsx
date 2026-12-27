@@ -26,6 +26,8 @@ function ConnectionForm({ browser }: { browser: LibraryBrowser }) {
             if (service && value !== draft.kind) reset(service.value);
           }} />
       </div>
+      {browser.canSwitchAuth && <Button type="button" disabled={busy} onClick={browser.switchAuth}
+        className="min-h-11 text-sm text-primary">{browser.tokenLogin ? tr("library.usePassword") : tr("library.useToken")}</Button>}
       {fields.map(field => (
         <label key={field} className="grid min-w-0 gap-1.5 text-sm text-on">
           {tr(labels[field])}

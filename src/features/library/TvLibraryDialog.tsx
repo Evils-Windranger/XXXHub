@@ -67,6 +67,9 @@ function TvConnection({ browser }: { browser: LibraryBrowser }) {
       </div>
       <p className="tv-lan-muted">{tr("library.policy")}</p>
       <div className="tv-library-rows" data-tv-region="library-fields" data-tv-columns="1">
+        {browser.canSwitchAuth && <button data-tv-focus="library-auth" disabled={busy} onClick={browser.switchAuth}>
+          {browser.tokenLogin ? tr("library.usePassword") : tr("library.useToken")}
+        </button>}
         {fields.map(name => (
           <button key={name} data-tv-focus={`library-${name}`} disabled={busy} onClick={() => setField(name)}>
             {tr(labels[name])}

@@ -44,6 +44,8 @@ pub(super) fn dispatch(
         return Err(());
     }
     match action {
+        "tracks" if p.loaded => return p.tracks(),
+        "audio" | "subtitle" if p.loaded => p.select_track(action, value)?,
         "play" => {
             if p.flag(c"eof-reached") == Some(true) {
                 p.seek(0.0)?;
@@ -143,7 +145,8 @@ impl Player {
             (c"audio-file-auto", c"no"),
             (c"sid", c"no"),
             (c"secondary-sid", c"no"),
-            (c"sub-visibility", c"no"),
+            // sid 默认关闭；选择内嵌轨后由软件 VO 合成字幕。
+            (c"sub-visibility", c"yes"),
             (c"embeddedfonts", c"no"),
             (c"audio-display", c"no"),
             (c"access-references", c"no"),
@@ -248,6 +251,92 @@ impl Player {
         (code >= 0).then_some(value != 0)
     }
 
+    fn text(&self, name: &CStr) -> Option<String> {
+        // SAFETY: 返回值由 libmpv 分配；只复制有界内容，再用同一动态库释放。
+        unsafe {
+            let raw = (self.api.get_string)(self.core, name.as_ptr());
+            if raw.is_null() {
+                return None;
+            }
+            let bytes = CStr::from_ptr(raw).to_bytes();
+            let text = String::from_utf8_lossy(&bytes[..bytes.len().min(512)]).into_owned();
+            (self.api.free)(raw.cast());
+            Some(text)
+        }
+    }
+
+    // 列表和选择共用同一过滤条件。属性路径只由本地索引和固定字段构造。
+    fn embedded_tracks(&self) -> Result<Vec<(usize, String, i32)>, ()> {
+        let count = self.number(c"track-list/count").ok_or(())? as usize;
+        let mut tracks = Vec::new();
+        for i in 0..count.min(256) {
+            let field = |key| property("track-list", i, key);
+            let Some(kind) = self.text(&field("type")?) else {
+                continue;
+            };
+            if !matches!(kind.as_str(), "audio" | "sub")
+                || self.flag(&field("external")?) != Some(false)
+            {
+                continue;
+            }
+            if let Some(id) = self.text(&field("id")?).and_then(|s| s.parse::<i32>().ok()) {
+                if id > 0 {
+                    tracks.push((i, kind, id));
+                }
+            }
+        }
+        Ok(tracks)
+    }
+
+    fn tracks(&self) -> Result<Value, ()> {
+        let mut audio = Vec::new();
+        let mut subtitles = Vec::new();
+        for (i, kind, id) in self.embedded_tracks()? {
+            let field = |key| property("track-list", i, key);
+            let track = json!({
+                "id": id,
+                "title": self.text(&field("title")?).unwrap_or_default(),
+                "language": self.text(&field("lang")?).unwrap_or_default(),
+                "selected": self.flag(&field("selected")?).unwrap_or(false),
+            });
+            if kind == "audio" {
+                audio.push(track);
+            } else {
+                subtitles.push(track);
+            }
+        }
+        let mut chapters = Vec::new();
+        let count = self.number(c"chapter-list/count").unwrap_or_default() as usize;
+        for i in 0..count.min(1024) {
+            // chapter-list 的 time 已是秒；number 同时过滤负值和非有限值。
+            if let Some(time) = self.number(&property("chapter-list", i, "time")?) {
+                let title = self.text(&property("chapter-list", i, "title")?).unwrap_or_default();
+                chapters.push(json!({ "title": title, "time": time }));
+            }
+        }
+        Ok(json!({ "audio": audio, "subtitles": subtitles, "chapters": chapters }))
+    }
+
+    fn select_track(&self, action: &str, value: f64) -> Result<(), ()> {
+        let (kind, name) = match action {
+            "audio" => ("audio", c"aid"),
+            "subtitle" => ("sub", c"sid"),
+            _ => return Err(()),
+        };
+        let selection = if kind == "sub" && value == -1.0 {
+            c"no".to_owned()
+        } else {
+            let (_, _, id) = self
+                .embedded_tracks()?
+                .into_iter()
+                .find(|(_, ty, id)| ty == kind && f64::from(*id) == value)
+                .ok_or(())?;
+            CString::new(id.to_string()).map_err(|_| ())?
+        };
+        // SAFETY: 同步设置固定属性，只传已核实的轨道编号或 no，不解析路径或命令。
+        success(unsafe { (self.api.set_string)(self.core, name.as_ptr(), selection.as_ptr()) })
+    }
+
     fn events(&mut self) {
         let was_error = self.error;
         self.error |= self.source.failed() || self.renderer.as_ref().is_none_or(Renderer::failed);
@@ -296,6 +385,10 @@ impl Player {
             "height": height,
         })
     }
+}
+
+fn property(list: &str, index: usize, key: &str) -> Result<CString, ()> {
+    CString::new(format!("{list}/{index}/{key}")).map_err(|_| ())
 }
 
 fn success(code: c_int) -> Result<(), ()> {

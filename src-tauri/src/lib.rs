@@ -1012,6 +1012,8 @@ pub fn run() {
             library::library_connect,
             library::library_list,
             library::library_disconnect,
+            library::progress::library_playback_info,
+            library::progress::library_report_playback,
             media_flv::media_flv_open,
             media_flv::media_flv_close,
             media_stats::media_rx_bytes,

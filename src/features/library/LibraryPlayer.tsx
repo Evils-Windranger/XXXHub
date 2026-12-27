@@ -1,3 +1,4 @@
+import { useLibraryProgress, type PlaybackInfo } from "./progress";
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { isMobile } from "../../shared/api/api";
@@ -10,7 +11,8 @@ import { useDialogFocusTrap } from "../../shared/ui/ios/dialogFocus";
 import Player from "../playback/Player";
 import { librarySrc, type LibraryItem } from "./useLibrary";
 
-export default function LibraryPlayer({ item, onBack }: { item: LibraryItem; onBack: () => void }) {
+export default function LibraryPlayer({ item, onBack }: { item: LibraryItem & { info: PlaybackInfo }; onBack: () => void }) {
+  const report = useLibraryProgress(item);
   const root = useRef<HTMLElement>(null);
   const { muted, setMuted, volume } = usePlaybackAudio();
   const prefs = usePreferences();
@@ -36,6 +38,9 @@ export default function LibraryPlayer({ item, onBack }: { item: LibraryItem; onB
         <h1 className="min-w-0 truncate text-base font-semibold">{title}</h1>
       </header>
       <Player className="min-h-0 w-full flex-1" src={librarySrc(item)} preferDirect autoPlay
+        initialStartTime={item.info.resume} chapters={item.info.chapters}
+        onProgress={report.time} onMediaDuration={report.duration} onPlaying={report.play}
+        onTogglePlay={playing => { if (!playing) report.pause(); }} onEnded={() => report.finish(true)}
         muted={muted} onToggleMute={() => setMuted(value => !value)} volume={isMobile ? 1 : volume}
         backgroundPlay={prefs.backgroundPlay} autoPip={prefs.autoPip}
         ambientGlow={prefs.ambientGlow} balanceVolume={prefs.balanceVolume}

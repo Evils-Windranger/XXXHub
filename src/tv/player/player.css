@@ -541,3 +541,10 @@ html[data-legacy-flex-gap] .tv-player-control-row > button > * + * { margin-left
 html[data-legacy-flex-gap] .tv-player-outro-bar > * + * { margin-left: .65rem; }
 html[data-legacy-flex-gap] .tv-player-options-row > button { margin-right: .75rem; margin-bottom: .45rem; }
 html[data-legacy-flex-gap] .tv-player-parts button > * + * { margin-top: .15rem; }
+
+[data-tv-modal="player-tracks"] .tv-player-options-row > button {
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+  text-align: left;
+}

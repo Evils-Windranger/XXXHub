@@ -1,3 +1,5 @@
+import TrackModal from "../../tv/player/TrackModal";
+import { useLibraryProgress, type PlaybackInfo } from "./progress";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fmtTime } from "../../shared/api/api";
 import { tr } from "../../shared/i18n";
@@ -36,7 +38,8 @@ function Progress({ clock, duration, toggle }: { clock: PlaybackClock; duration:
   );
 }
 
-export default function TvLibraryPlayer({ item, onBack }: { item: LibraryItem; onBack: () => void }) {
+export default function TvLibraryPlayer({ item, onBack }: { item: LibraryItem & { info: PlaybackInfo }; onBack: () => void }) {
+  const report = useLibraryProgress(item);
   const video = useRef<VideoHandle>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const [clock] = useState(createPlaybackClock);
@@ -48,7 +51,8 @@ export default function TvLibraryPlayer({ item, onBack }: { item: LibraryItem; o
   const [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(true);
   const [activity, setActivity] = useState(0);
-  const show = visible || waiting || !playing || failed;
+  const [tracks, setTracks] = useState(false);
+  const show = tracks || visible || waiting || !playing || failed;
   const title = item.title || tr("library.untitled");
 
   function wake() {
@@ -74,6 +78,7 @@ export default function TvLibraryPlayer({ item, onBack }: { item: LibraryItem; o
   useRemoteScope({
     id: ID, priority: 110,
     onKey(key) {
+      if (tracks) return false;
       if (key === "back") { onBack(); return true; }
       if (failed) return false;
       wake();
@@ -102,10 +107,12 @@ export default function TvLibraryPlayer({ item, onBack }: { item: LibraryItem; o
       <div className="tv-player" onPointerMove={wake}>
         <VideoSurface ref={video} src={librarySrc(item)} preferDirect autoPlay active rate={rate}
           className="tv-player-surface" pictureEnhancement={{ enabled: prefs.pictureEnhancement }}
-          diagnosticContext={{ view: "library" }} onTime={clock.publish} onDuration={setDuration}
-          onPlaying={() => { setPlaying(true); setWaiting(false); setFailed(false); }}
-          onPause={() => { setPlaying(false); setWaiting(false); }}
-          onEnded={() => { setPlaying(false); setWaiting(false); }}
+          diagnosticContext={{ view: "library" }} initialStartTime={item.info.resume}
+          onTime={time => { clock.publish(time); report.time(time); }}
+          onDuration={value => { setDuration(value); report.duration(value); }}
+          onPlaying={() => { report.play(); setPlaying(true); setWaiting(false); setFailed(false); }}
+          onPause={() => { report.pause(); setPlaying(false); setWaiting(false); }}
+          onEnded={() => { report.finish(true); setPlaying(false); setWaiting(false); }}
           onWaiting={() => setWaiting(true)} onSeekWaitResolved={() => setWaiting(false)}
           onClick={toggle} onError={() => { setFailed(true); setWaiting(false); setPlaying(false); }} />
         {waiting && !failed && <div className="tv-player-loading" role="status">{tr("common.loadingPending")}</div>}
@@ -130,12 +137,16 @@ export default function TvLibraryPlayer({ item, onBack }: { item: LibraryItem; o
                 {playing ? <IPauseF size={20} /> : <IPlayF size={20} />}
                 {playing ? tr("common.pause") : tr("common.play")}
               </button>
+              <button data-tv-focus="library-tracks" onClick={() => setTracks(true)}>{tr("player.tracks")}</button>
               <button data-tv-focus="library-rate" onClick={() => setRate(nextQuickRate(rate))}>{rate}×</button>
               <button data-tv-focus="library-return" onClick={onBack}><IBack size={20} />{tr("common.back")}</button>
             </div>
           </div>
         )}
       </div>
+      {tracks && <TrackModal video={video} chapters={item.info.chapters}
+        onSeek={time => { video.current?.seek(time); setTracks(false); wake(); }}
+        onClose={() => { setTracks(false); wake(); }} />}
     </TvModal>
   );
 }

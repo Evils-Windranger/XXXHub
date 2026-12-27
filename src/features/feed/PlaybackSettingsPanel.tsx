@@ -36,6 +36,7 @@ type QuickTile = {
 };
 
 export type PlaybackSettingsPanelProps = {
+  tracks?: ReactNode;
   rate: number;
   onRate: (rate: number) => void;
   preferHevc: boolean;
@@ -77,7 +78,7 @@ export type PlaybackSettingsPanelProps = {
 };
 
 export function PlaybackSettingsPanel({
-  rate, onRate, preferHevc, onPreferHevc, qualityOptions, activeQualityId = null, onSelectQuality, videoFit, onVideoFit,
+  tracks, rate, onRate, preferHevc, onPreferHevc, qualityOptions, activeQualityId = null, onSelectQuality, videoFit, onVideoFit,
   hasMedia = true, playbackDisabled = false,
   muted = false, onToggleMuted, onLock,
   collected = false, collectPending = false, onFav,
@@ -287,6 +288,7 @@ export function PlaybackSettingsPanel({
               ))}
             </SegmentedControl>
           </div>
+          {tracks}
           <div className="ios-settings-row playback-setting-row playback-setting-rate-row">
             <span className="ios-setting-icon"><IClock size={16} /></span>
             <div className="playback-setting-copy flex-1 min-w-0">

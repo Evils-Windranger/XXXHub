@@ -19,6 +19,7 @@ struct Slot {
     size: [u32; 2],
     requested: Option<Instant>,
     bytes: Vec<u8>,
+    redraw: bool,
     stop: bool,
 }
 
@@ -64,22 +65,19 @@ impl Renderer {
     }
 
     pub(super) fn take(&self, width: u32, height: u32) -> Result<Vec<u8>, ()> {
-        if !(1..=1280).contains(&width)
-            || !(1..=1280).contains(&height)
-            || width * height > 921_600
-            || self.failed()
-        {
+        if !super::super::valid_frame_size(width, height) || self.failed() {
             return Err(());
         }
         let mut slot = self.slot.lock().map_err(|_| ())?;
         let resized = slot.size != [width, height];
         let resume = slot.requested.is_none_or(|t| t.elapsed() > IDLE);
-        if resized {
+        if resized || resume {
+            slot.redraw = true;
             slot.size = [width, height];
             slot.bytes = Vec::new();
         }
         slot.requested = Some(Instant::now());
-        if resized || resume {
+        if slot.redraw || !slot.bytes.is_empty() {
             self.worker.as_ref().ok_or(())?.thread().unpark();
         }
         Ok(std::mem::take(&mut slot.bytes))
@@ -127,32 +125,32 @@ impl Context {
         unsafe { (self.api.on_update)(self.ptr, Some(wake), data) };
 
         let mut previous = None::<Instant>;
-        let mut drawn = [0, 0];
         let mut dirty = false;
         let mut seen = false;
         loop {
-            let (size, active) = {
-                let slot = output.lock().map_err(|_| ())?;
+            let (size, active, redraw) = {
+                let mut slot = output.lock().map_err(|_| ())?;
                 if slot.stop {
                     return Ok(());
                 }
                 (
                     slot.size,
-                    slot.requested.is_some_and(|t| t.elapsed() <= IDLE),
+                    // 单槽未被取走时只消费 VO 更新，不重复分配高清帧。
+                    slot.bytes.is_empty() && slot.requested.is_some_and(|t| t.elapsed() <= IDLE),
+                    std::mem::take(&mut slot.redraw),
                 )
             };
             // MPV_RENDER_UPDATE_FRAME。即使暂停，也允许按新尺寸重绘上一帧一次。
             let fresh = unsafe { (self.api.update)(self.ptr) } & 1 != 0;
             seen |= fresh;
-            dirty |= fresh || (seen && size != drawn);
+            dirty |= fresh || (seen && redraw);
             let delay = previous.map_or(Duration::ZERO, |t| INTERVAL.saturating_sub(t.elapsed()));
             if active && dirty && delay.is_zero() {
                 previous = Some(Instant::now());
                 let bytes = self.rgba(size)?;
                 let mut slot = output.lock().map_err(|_| ())?;
-                if slot.size == size {
+                if slot.size == size && !slot.redraw && !slot.stop {
                     slot.bytes = bytes;
-                    drawn = size;
                     dirty = false;
                 }
             } else if fresh {
@@ -192,6 +190,9 @@ impl Context {
         let mut stride = row.next_multiple_of(64);
         let mut bytes = vec![0_u8; stride * h as usize + 63];
         let offset = bytes.as_ptr().align_offset(64);
+        if offset > 63 {
+            return Err(());
+        }
         let mut size = [w as i32, h as i32];
         let mut block = 0_i32;
         let mut params = [

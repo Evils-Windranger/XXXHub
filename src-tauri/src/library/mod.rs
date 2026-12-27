@@ -1,4 +1,5 @@
 //! 独立媒体库：IPC 仅签发不透明标识，条目与鉴权客户端一起随连接撤销。
+pub(crate) mod progress;
 mod catalog;
 mod stream;
 mod transport;

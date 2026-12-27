@@ -107,7 +107,9 @@ pub async fn native_player_command(
     if !valid_id(&session)
         || !value.is_finite()
         || !match action.as_str() {
-            "open" | "play" | "pause" | "status" | "close" => true,
+            "open" | "play" | "pause" | "status" | "close" | "tracks" => true,
+            "audio" => value.fract() == 0.0 && (0.0..=2_147_483_647.0).contains(&value),
+            "subtitle" => value.fract() == 0.0 && (-1.0..=2_147_483_647.0).contains(&value),
             "seek" => (0.0..=31_536_000.0).contains(&value),
             "volume" => (0.0..=1.0).contains(&value),
             "rate" => (0.1..=8.0).contains(&value),
@@ -171,19 +173,17 @@ pub async fn native_player_command(
         .map_err(|_| unavailable())
 }
 
+fn valid_frame_size(width: u32, height: u32) -> bool {
+    width.min(height) > 0 && width.max(height) <= 1920 && width.min(height) <= 1080
+}
+
 #[tauri::command]
 pub async fn native_player_frame(
     session: String,
     width: u32,
     height: u32,
 ) -> Result<tauri::ipc::Response, String> {
-    if !valid_id(&session)
-        || width == 0
-        || height == 0
-        || width > 1280
-        || height > 1280
-        || width * height > 921600
-    {
+    if !valid_id(&session) || !valid_frame_size(width, height) {
         return Err(unavailable());
     }
     #[cfg(any(

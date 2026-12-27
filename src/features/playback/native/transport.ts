@@ -28,6 +28,18 @@ export function connect(route: string, failed: () => void) {
   void send("open");
   return {
     send,
+    // Unsupported track operations are nonfatal. Serialize them with seek/close
+    // without allowing a rejected menu request to break the playback queue.
+    trackCommand<T>(action: "tracks" | "audio" | "subtitle", value?: number): Promise<T> {
+      const result = queue.then(async () => {
+        if (disposed || !opened) throw new Error();
+        const data = await invoke<T>("native_player_command", { session, action, value });
+        if (disposed) throw new Error();
+        return data;
+      });
+      queue = result.then(() => {}, () => {});
+      return result;
+    },
     frame: (width: number, height: number) =>
       invoke<ArrayBuffer>("native_player_frame", { session, width, height }),
     close() {
@@ -45,36 +57,60 @@ export type Transport = ReturnType<typeof connect>;
 export function renderFrames(player: Transport, canvas: HTMLCanvasElement, clock: Clock, failed: () => void) {
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) { failed(); return () => {}; }
-  let stopped = false, timer = 0, painted = false;
-  let firstRequest = 0;
+  let stopped = false, busy = false, painted = false;
+  let timer = 0, firstRequest = 0;
+  function schedule(delay: number) {
+    window.clearTimeout(timer);
+    if (!stopped && !document.hidden) timer = window.setTimeout(paint, delay);
+  }
+  function visibility() {
+    firstRequest = 0;
+    if (!busy) schedule(0);
+  }
   async function paint() {
-    if (stopped) return;
-    if (document.hidden || !clock.width || !clock.height) {
+    if (stopped || busy || document.hidden) return;
+    const { width, height } = clock;
+    const box = canvas.getBoundingClientRect();
+    if (!width || !height || !box.width || !box.height) {
       firstRequest = 0;
-      timer = window.setTimeout(paint, 160);
+      schedule(160);
       return;
     }
-    firstRequest ||= performance.now();
-    if (!painted && performance.now() - firstRequest > 8000) { failed(); return; }
-    const ratio = Math.min(1, 960 / Math.max(clock.width, clock.height), 720 / Math.min(clock.width, clock.height));
-    const w = Math.max(1, Math.round(clock.width * ratio));
-    const h = Math.max(1, Math.round(clock.height * ratio));
+    const start = performance.now();
+    firstRequest ||= start;
+    if (!painted && start - firstRequest > 8000) { failed(); return; }
+    // 裁切或拉伸时按需求较高的一轴取样，保持源比例，由 CSS 完成最终适配。
+    const fit = canvas.style.objectFit;
+    const scale = fit === "cover" || fit === "fill" ? Math.max : Math.min;
+    const demand = scale(box.width / width, box.height / height) * (window.devicePixelRatio || 1);
+    const ratio = Math.min(1, demand, 1920 / Math.max(width, height), 1080 / Math.min(width, height));
+    const w = Math.max(1, Math.round(width * ratio));
+    const h = Math.max(1, Math.round(height * ratio));
+    busy = true;
     try {
       const data = await player.frame(w, h);
       if (stopped) return;
-      const rgba = new Uint8ClampedArray(data);
-      if (rgba.length) {
-        if (rgba.length !== w * h * 4) throw new Error();
-        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-        context!.putImageData(new ImageData(rgba, w, h), 0, 0);
+      if (data.byteLength) {
+        if (data.byteLength !== w * h * 4) throw new Error();
+        const image = new ImageData(new Uint8ClampedArray(data), w, h);
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        context!.putImageData(image, 0, 0);
         painted = true;
       }
     } catch { if (!stopped) failed(); return; }
-    // Keep at most one IPC frame in flight. A paused seek still needs a redraw.
-    timer = window.setTimeout(paint, clock.paused && painted ? 150 : 32);
+    finally { busy = false; }
+    // 暂停后仍拉取跳转、字幕和尺寸更新；后台不再发起 IPC。
+    const interval = (clock.paused || clock.ended) && painted ? 150 : 1000 / 30;
+    schedule(Math.max(0, Math.ceil(interval - (performance.now() - start))));
   }
+  document.addEventListener("visibilitychange", visibility);
   void paint();
-  return () => { stopped = true; window.clearTimeout(timer); };
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", visibility);
+  };
 }
 
 // Media3 renders into a TextureView below the WebView. Clear only the

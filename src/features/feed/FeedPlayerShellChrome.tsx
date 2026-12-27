@@ -30,6 +30,7 @@ import { DanmakuQuickPanel } from "../danmaku/DanmakuQuickPanel";
 import type { DanmakuController } from "../danmaku/useDanmakuSession";
 import type { FeedMeta } from "./useFeedActions";
 import type { FeedPanel } from "./useFeedViewport";
+import { TrackMenu } from "../playback/TrackMenu";
 import { PlaybackSettingsPanel } from "./PlaybackSettingsPanel";
 import { PanelSwipeArea } from "./PanelSwipeArea";
 import { DuoSeatedDeck, type SeatedTab } from "./DuoSeatedDeck";
@@ -381,6 +382,7 @@ export function FeedPlayerShellChrome({
             setPreferHevc(next);
             toast(next ? tr("feed.switchedToHdHevc") : tr("feed.switchedBackToStandardQuality"), "ok", "playback-hint");
           } : undefined}
+          tracks={<TrackMenu key={playKey} video={videoRef} />}
           onReplay={() => {
             videoRef.current?.seek(0, "desktop_replay");
             playbackClock.publish(0);
@@ -694,7 +696,7 @@ export function FeedPlayerShellChrome({
           )}
 
           <Sheet open={active && panel === "more"} label={tr("feed.playbackSettings")} z={`playback-settings-overlay feed-panel-overlay${useSideDrawer ? " is-landscape-drawer" : ""}`} onClose={() => setPanel(null)}>
-            <PlaybackSettingsPanel
+            <PlaybackSettingsPanel tracks={<TrackMenu key={playKey} video={videoRef} row />}
               rate={effRate} onRate={(value) => { onUnlockSpeed(); setRate(value); videoRef.current?.rate(value); }}
               preferHevc={preferHevc} onPreferHevc={setPreferHevc}
               qualityOptions={qualityOptions} activeQualityId={activeQuality?.id ?? null} onSelectQuality={onSelectQuality}

@@ -94,6 +94,8 @@ export function startNative(
   Object.defineProperties(video, properties);
   const handle: VideoHandle = {
     el: () => video, play, pause, seek, volume: setVolume, rate: setRate, mute,
+    tracks: () => player.trackCommand<import("./tracks").TrackList>("tracks"),
+    selectTrack: (kind, id) => player.trackCommand<void>(kind, id),
     retry: abort, toggle: () => wanted ? pause() : play(),
     isActive: () => !stopped && !failed && visible(), isPlayWanted: () => wanted,
     stash: (_, desire) => { if (desire !== undefined) { wanted = desire; applyPlay(); } },

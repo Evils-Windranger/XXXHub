@@ -80,6 +80,7 @@ type Props = {
   onTogglePip?: () => void;
   onFullscreen: () => void;
   onNext?: () => void;
+  tracks?: React.ReactNode;
   onReplay?: () => void;
   onToggleSwipe?: () => void;
   onToggleQuality?: () => void;
@@ -217,7 +218,7 @@ export default function PlayerControls({
   visible = true, seekEnabled = true, seekKey, nextDisabled = false, nextTitle = tr("feed.next"), swipeEp = false, preferHevc = false,
   qualityOptions, activeQuality = null, qualityMode, qualityPillLabel, onSelectQuality, quickLines, onMenuOpenChange,
   onToggle, onSeek, onSeekInteraction, onScrubbingChange, onRate, onMute, onVolume, onLock, onTheater, onPortraitDock, onTogglePip, onFullscreen,
-  onNext, onReplay, onToggleSwipe, onToggleQuality, onOpenLines, onOpenShortcuts, danmakuOn = false, onOpenDanmaku,
+  tracks, onNext, onReplay, onToggleSwipe, onToggleQuality, onOpenLines, onOpenShortcuts, danmakuOn = false, onOpenDanmaku,
 }: Props) {
   const [openMenu, setOpenMenu] = useState<"speed" | "quality" | "line" | "sleep" | null>(null);
   const [sleepCustom, setSleepCustom] = useState("");
@@ -320,6 +321,7 @@ export default function PlayerControls({
         <Button className="player-control primary-play" aria-label={paused ? tr("settings.group.playback") : tr("common.pause")} data-tooltip={paused ? tr("player.playSpace") : tr("player.pauseSpace")} onClick={onToggle}>
           {paused ? <IPlayF size={19} /> : <IPauseF size={18} />}
         </Button>
+        {tracks}
         {onReplay && (
           <Button className="player-control player-replay-btn" aria-label={tr("player.replay")} data-tooltip={`${tr("player.replay")} R`} onClick={onReplay}>
             <IRefresh size={17} strokeWidth={1.7} />

@@ -400,4 +400,6 @@ Android 登录键盘需安装标准版 APK，用原生软键盘复测 `320 × 56
 
 ## 直放平台边界
 
-Android 标准版与 TV 版共用 `NativePlayerBridge.kt`、`NativeSegment.kt`，通过 Media3 和 WebView 下层的 TextureView 显示视频，仍由应用绘制控件。解码器回退依赖设备提供的实现，不随包内置 HEVC 软件解码器。桌面可选 libmpv 2，私有流回调仅读取媒体租约；软件渲染经画布显示，当前输出长边最多 960 像素。iOS、HarmonyOS 尚无这两套宿主桥，保留原媒体通路。
+Android 标准版与 TV 版共用 `NativePlayerBridge.kt`、`NativeSegment.kt`，通过 Media3 和 WebView 下层的 TextureView 显示视频，仍由应用绘制控件。解码器回退依赖设备提供的实现，不随包内置 HEVC 软件解码器。桌面可选 libmpv 2，私有流回调仅读取媒体租约；软件渲染经画布显示，按显示尺寸和像素比输出，长边最多 1920 像素、短边最多 1080 像素。iOS、HarmonyOS 尚无这两套宿主桥，保留原媒体通路。
+
+Android 和 TV 的 Media3 桥按当前媒体轨道组签发选择编号，使用原生字幕层显示内嵌文本与位图。视频渲染器错误或前台就绪后持续无首帧时，仅在设备报告兼容软件解码器时重建一次，保留位置、播放意图、速率、音量和轨道偏好；不对网络错误重试解码。桌面原生内核只枚举内嵌音轨和字幕，不开启外部文件发现。

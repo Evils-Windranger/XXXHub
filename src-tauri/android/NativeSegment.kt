@@ -17,7 +17,7 @@ import java.net.Socket
 // exception, URL handlers, ambient cookies, proxy selection or redirect handling.
 // Media3 only ever sees this constant, including in diagnostics and exceptions.
 @UnstableApi
-internal class NativeSegment(session: String, source: String) : DataSource.Factory {
+internal class NativeSegment(private val session: String, private val source: String) : DataSource.Factory {
   companion object {
     val mediaUri: Uri = Uri.parse("hgmedia:segment")
     private val route = Regex("""http://127\.0\.0\.1:([1-9][0-9]{0,4})(/[0-9a-f]{64}/seg\?native=([0-9a-f]{32}))""")
@@ -35,6 +35,10 @@ internal class NativeSegment(session: String, source: String) : DataSource.Facto
     require(port in 1..65535)
     target = match.groupValues[2]
   }
+
+  // Each player owns its socket set. Late reads from a released loader must
+  // never acquire sockets from the next attempt, even on the same lease.
+  fun newAttempt() = NativeSegment(session, source)
 
   override fun createDataSource(): DataSource = SegmentReader(this)
 

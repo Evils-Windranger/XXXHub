@@ -33,7 +33,7 @@ pub(super) fn dispatch(
     let source = match action {
         // The parent constructs this using the current process capability, never IPC input.
         "open" => url.ok_or(())?,
-        "play" | "pause" | "seek" | "volume" | "fit" | "rate" | "status" | "close" => "",
+        "tracks" | "audio" | "subtitle" | "play" | "pause" | "seek" | "volume" | "fit" | "rate" | "status" | "close" => "",
         _ => return Err(()),
     };
     request(session, action, source, [value, 0.0, 0.0, 0.0])
