@@ -8,12 +8,11 @@ import { TvModal } from "../ui";
 
 type Props = {
   video: RefObject<VideoHandle | null>;
-  chapters?: TrackList["chapters"];
   onSeek: (time: number) => void;
   onClose: () => void;
 };
 
-export default function TrackModal({ video, chapters = [], onSeek, onClose }: Props) {
+export default function TrackModal({ video, onSeek, onClose }: Props) {
   const [list, setList] = useState<TrackList | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,7 +88,7 @@ export default function TrackModal({ video, chapters = [], onSeek, onClose }: Pr
     );
   }
 
-  const entries = (list?.chapters.length ? list.chapters : chapters)
+  const entries = (list?.chapters ?? [])
     .filter(entry => Number.isFinite(entry.time) && entry.time >= 0);
   return (
     <TvModal id="player-tracks" title={tr("player.tracks")} onClose={onClose}>
