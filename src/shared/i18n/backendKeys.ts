@@ -293,6 +293,8 @@ export const BACKEND_I18N_KEYS = [
   N_("error.mediaChannelAddrFailed"),
   N_("error.mediaChannelStartFailed"),
   N_("error.mediaChannelTokenFailed"),
+  N_("error.libraryRequestFailed"),
+  N_("error.nativePlayerUnavailable"),
   N_("error.mediaHttpIosOnly"),
   N_("error.netDiagRedirectDenied"),
   N_("error.netDiagRedirectLimit"),

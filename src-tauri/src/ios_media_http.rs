@@ -291,12 +291,23 @@ async fn serve(mut stream: TcpStream, endpoint: &Endpoint, handler: &Handler) ->
             let headers = &buf[..header_len];
             // Even a rejected HEAD carries the corresponding GET length, never a body.
             let head = headers.starts_with(b"HEAD ");
-            let request = match parse_request(headers, endpoint) {
+            let mut request = match parse_request(headers, endpoint) {
                 Ok(request) => request,
                 Err(status) => {
                     return write_response(&mut stream, &mut head_buf, head, None, error_response(status), false).await;
                 }
             };
+            // Resolve only the current opaque lease; never embed upstream URLs in native players.
+            let leased_query;
+            if let Some(id) = request.query.strip_prefix("native=") {
+                let Some(query) = crate::native_player::lease_query(id).filter(|_| request.path == "/seg") else {
+                    return write_response(&mut stream, &mut head_buf, head, None, error_response(404), false).await;
+                };
+                leased_query = query;
+                request.query = &leased_query;
+            } else if !cfg!(any(target_os = "ios", target_env = "ohos", test)) {
+                return write_response(&mut stream, &mut head_buf, head, None, error_response(404), false).await;
+            }
             let keep_alive = request.keep_alive && req_idx + 1 < MAX_KEEPALIVE_REQUESTS;
             let mut handled_stream = false;
             let mut stream_keep = keep_alive;

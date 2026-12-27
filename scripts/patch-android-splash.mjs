@@ -1246,6 +1246,7 @@ class MainActivity : TauriActivity() {
       MediaPlaybackService.clear(applicationContext)
       runOnUiThread {
         if (isFinishing || isDestroyed) return@runOnUiThread
+        com.hghubx.media.NativePlayerBridge.backgroundChanged(this@MainActivity)
         ++bgResumeToken
         val inPip = inNativePip || (::pipHelper.isInitialized && pipHelper.isInPipMode(this@MainActivity))
         if (!backgroundPlayActive && !inPip && !webViewKeptResumedForPip &&
@@ -1264,6 +1265,7 @@ class MainActivity : TauriActivity() {
       backgroundPlayActive = active
       runOnUiThread {
         if (isFinishing || isDestroyed) return@runOnUiThread
+        com.hghubx.media.NativePlayerBridge.backgroundChanged(this@MainActivity)
         val inPip = inNativePip || (::pipHelper.isInitialized && pipHelper.isInPipMode(this@MainActivity))
         if (!backgroundPlayActive) {
           ++bgResumeToken
@@ -1398,6 +1400,9 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    if (!isDuplicateInstance) {
+      com.hghubx.media.NativePlayerBridge.bind(this, webView) { backgroundPlayActive }
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       try {
         webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
@@ -2032,6 +2037,7 @@ class MainActivity : TauriActivity() {
   }
   // Also accept projects already generated with previous versions of this bridge.
   const previousPatchedHashes = new Set([
+    "ccc74980d32f923b06321307ba3047050c3be0f829ba11d6929163bf3725553b",
     "b09ed13318fa4c0fd3675364b791d18f7943b19929f9062e06c1fd11e8ae5d15",
     "9c299f3708da366bd7b17fe181ff77a213ace1a66af1a244ca5122944fd00d7e",
     "52a0435284e8cd76196b4e73ab2f8394f041675f7736af31e6c083aae4e72c31",
@@ -2087,6 +2093,17 @@ class MainActivity : TauriActivity() {
 const androidAppDir = join(root, "src-tauri", "gen", "android", "app");
 const gradlePath = join(androidAppDir, "build.gradle.kts");
 if (existsSync(gradlePath)) {
+  // build-android-tv runs this shared hook before patch-android-tv. Both
+  // editions need the same kept package and a single, pinned decoder module.
+  const mediaDir = join(androidAppDir, "src", "main", "java", "com", "hghubx", "media");
+  mkdirSync(mediaDir, { recursive: true });
+  for (const name of ["NativePlayerBridge.kt", "NativeSegment.kt"]) {
+    const source = join(root, "src-tauri", "android", name);
+    const target = join(mediaDir, name);
+    const code = readFileSync(source, "utf8");
+    if (!/^package com\.hghubx\.media\r?\n/.test(code)) fail(source, "播放器 JNI 包名不匹配");
+    if (!existsSync(target) || readFileSync(target, "utf8") !== code) writeFileSync(target, code);
+  }
   const proguardPath = join(androidAppDir, "proguard-hghubx.pro");
   const proguardRules = `-keep class com.hghubx.** { *; }
 -keep class app.tauri.** { *; }
@@ -2138,6 +2155,11 @@ if (existsSync(gradlePath)) {
 
   const gradleRaw = readFileSync(gradlePath, "utf8");
   let gradleNext = gradleRaw;
+  const media3 = 'implementation("androidx.media3:media3-exoplayer:1.6.1") { version { strictly("1.6.1") } }';
+  if (!gradleNext.includes(media3)) {
+    if (gradleNext.includes("androidx.media3:media3-exoplayer:")) fail(gradlePath, "已有不同的 Media3 依赖");
+    gradleNext = gradleNext.trimEnd() + `\n\ndependencies {\n    ${media3}\n}\n`;
+  }
   // Migrate deprecated defaultConfig.resourceConfigurations from earlier patched projects.
   gradleNext = gradleNext.replace(/\n[ \t]*resourceConfigurations\s*\+=\s*listOf\([^\n]*\)/g, "");
   const localeFilterLine = 'localeFilters += listOf("zh", "zh-rCN", "zh-rTW", "zh-rHK", "en")';

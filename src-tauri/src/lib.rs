@@ -13,11 +13,12 @@ mod i18n_packs;
 mod ios_browser_fetch;
 #[cfg(target_os = "ios")]
 mod ios_layout;
-#[cfg(any(target_os = "ios", target_env = "ohos", test))]
 mod ios_media_http;
 #[cfg(target_os = "ios")]
 mod ios_media_session;
+mod library;
 mod lines;
+mod native_player;
 #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
 pub mod linux_activation;
 #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
@@ -1006,6 +1007,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             api::platform::app_boot,
             media_http_origin,
+            native_player::native_player_command,
+            native_player::native_player_frame,
+            library::library_connect,
+            library::library_list,
+            library::library_disconnect,
             media_flv::media_flv_open,
             media_flv::media_flv_close,
             media_stats::media_rx_bytes,

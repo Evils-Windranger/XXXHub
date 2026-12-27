@@ -253,3 +253,7 @@ node scripts/check-version-sync.mjs --target tv
 `make check` 已包含 `cargo fmt -- --check -l`（告警模式）、`cargo clippy --all-targets`、Rust 单元测试、`sdk/source-plugin/v1` 类型声明校验与各项静态门禁，不包含 smoke 与 TV 验收；需要浏览器用例时单独运行 `pnpm test:smoke`（含 `error-boundary`、`ui-resilience`、`account-sync`；各套回归也可单独执行）与 `node scripts/test-tv-remote.mjs`、`pnpm test:tv-fixes`。`pnpm test:playback` 需要
 FFmpeg/Chromium，iOS 打包校验通过 `release.yml`（`platforms=ios`，`tag` 留空）在 macOS runner 执行。
 报告里必须写清命令、版本/输入、字面结果和退出状态；没有运行的命令不能写成“已通过”。
+
+## 直放组件
+
+Android 标准版和 TV 版在生成工程时由 `scripts/patch-android-splash.mjs` 写入 Media3 播放依赖与桥接源码。验收须分别检查两个 APK 的 Kotlin 编译、启动、原生画面和回退，前端构建不能代替 APK 验收。桌面不下载、不捆绑 libmpv；按 `src-tauri/src/native_player/mpv/ffi.rs` 的固定位置加载受信的 libmpv 2 动态库，缺库或初始化失败使用原网页播放器。

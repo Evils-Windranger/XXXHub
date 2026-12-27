@@ -397,3 +397,7 @@ Linux GStreamer 或 Windows WebView2 的实机矩阵；真机结果应单独记�
 Android 登录键盘需安装标准版 APK，用原生软键盘复测 `320 × 568 dp` 和 `360 × 840 dp`：
 进入「我的 → 登录」，保持键盘展开，上划到密码框与「登录」按钮，确认按钮仍可操作；收起键盘后
 弹层恢复普通高度。浏览器几何测试不替代此验收。
+
+## 直放平台边界
+
+Android 标准版与 TV 版共用 `NativePlayerBridge.kt`、`NativeSegment.kt`，通过 Media3 和 WebView 下层的 TextureView 显示视频，仍由应用绘制控件。解码器回退依赖设备提供的实现，不随包内置 HEVC 软件解码器。桌面可选 libmpv 2，私有流回调仅读取媒体租约；软件渲染经画布显示，当前输出长边最多 960 像素。iOS、HarmonyOS 尚无这两套宿主桥，保留原媒体通路。

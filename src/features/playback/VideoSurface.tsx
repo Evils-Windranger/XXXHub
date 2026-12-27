@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useImperativeHandle, useRef, forwardRef, useState, type MutableRefObject } from "react";
+import { withNativeEngine } from "./native/EngineBoundary";
 import { createPortal } from "react-dom";
 import type Hls from "hls.js";
 import type { ErrorData, Events as HlsEvents, FragBufferedData, ManifestParsedData, MediaAttachingData } from "hls.js";
@@ -586,7 +587,7 @@ export type VideoHandle = {
   isPlayWanted: () => boolean;
 };
 
-type Props = {
+export type VideoSurfaceProps = {
   src: string;
   preferDirect?: boolean;
   preferFlv?: boolean;
@@ -653,7 +654,7 @@ type Props = {
 };
 
 /** 只负责「播」：hls.js + video 元素，控制条由外层渲染。 */
-const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
+const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSurface(
   {
     src, preferDirect = false, preferFlv = false, poster, autoPlay = true, active = true, backgroundPlay = false, fadeIn = true, videoElementRef,
     reportPortraitDock = false, measurementKey = src, enhancementKey, streamKey, diagnosticContext = {}, muted = false, loop = false, fit = "contain",
@@ -2253,4 +2254,4 @@ const VideoSurface = forwardRef<VideoHandle, Props>(function VideoSurface(
   );
 });
 
-export default VideoSurface;
+export default withNativeEngine(VideoSurface);
