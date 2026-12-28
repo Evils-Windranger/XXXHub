@@ -11,6 +11,7 @@ import { getBufferedAheadSeconds, registerActivePlaybackVideo } from "./nextEpis
 import { flvErrorMessage, hlsErrorMessage, mediaErrorMessage } from "./mediaErrors";
 import type { FlvPlayerHandle } from "./flvPlayer";
 import { mediaHost, mediaResource, observeHls, playbackLogEnabled, registerHlsVersion, usePlayerDiagnostics } from "../../shared/diagnostics/playbackDiagnostics";
+import { watchForegroundFrame } from "./foregroundFrame";
 import { usePlaybackActivity } from "./usePlaybackActivity";
 import { beginIosAudioPlaybackPrep, isIosAudioSessionPlaybackReady, syncIosWebAudioSession } from "./mediaSession";
 import { isNativePipActive } from "./nativePip";
@@ -1277,6 +1278,19 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
     }, delay);
   }, [syncStreamController, syncGapController]);
   armStallWatchdogRef.current = armStallWatchdog;
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (platform !== "windows" || !video || !active || suspended || !src || preferFlv) return;
+    return watchForegroundFrame(video, () =>
+      videoRef.current === video && attachedSource.current === src && latestSource.current === src
+      && !suspendedRef.current && activityRef.current.isPlayWanted() && !isAnyPipActive(video),
+    time => {
+      selfNudgeUntilRef.current = Date.now() + 800;
+      try { video.currentTime = time; } catch { return; }
+      traceRef.current("playback.stall_nudge", { kind: "foreground_frame", time: Number(time.toFixed(2)) });
+    });
+  }, [active, suspended, src, preferFlv]);
 
   useEffect(() => {
     if (prevHiddenRef.current && !activity.hidden) {

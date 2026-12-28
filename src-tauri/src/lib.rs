@@ -151,7 +151,7 @@ static WINDOWS_MAIN_VISIBLE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(true);
 
 #[cfg(target_os = "windows")]
-fn set_windows_main_visibility(window: &tauri::Window, visible: bool) {
+fn set_windows_main_visibility(window: &tauri::Window, visible: bool, refocused: bool) {
     use std::sync::atomic::Ordering;
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
@@ -160,7 +160,7 @@ fn set_windows_main_visibility(window: &tauri::Window, visible: bool) {
     use windows_core::Interface;
 
     let prev = WINDOWS_MAIN_VISIBLE.swap(visible, Ordering::AcqRel);
-    if prev == visible {
+    if prev == visible && !refocused {
         return;
     }
     let Some(wv) = window.app_handle().get_webview("main") else {
@@ -174,22 +174,40 @@ fn set_windows_main_visibility(window: &tauri::Window, visible: bool) {
     };
     if wv
         .with_webview(move |platform| {
+            // A queued minimize must not hide a window that has already returned.
+            if WINDOWS_MAIN_VISIBLE.load(Ordering::Acquire) != visible {
+                return;
+            }
             let controller = platform.controller();
-            // Halt GPU compositing, WebGL, and rAF while minimized without calling TrySuspend()
-            // so background audio playback continues uninterrupted.
-            let _ = unsafe { controller.SetIsVisible(visible) };
+            let core = unsafe { controller.CoreWebView2() }
+                .ok()
+                .and_then(|core| core.cast::<ICoreWebView2_19>().ok());
+            // Restore the normal memory target before asking the compositor to paint.
+            if let Some(core) = &core {
+                if visible {
+                    let _ = unsafe {
+                        core.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                        )
+                    };
+                }
+            }
+            if unsafe { controller.SetIsVisible(visible) }.is_err() {
+                // Do not let an unsuccessful transition suppress a later retry.
+                let _ = WINDOWS_MAIN_VISIBLE.compare_exchange(
+                    visible,
+                    !visible,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                );
+                return;
+            }
             if visible {
                 unsafe { windows_window::sync_controller_to_parent(&controller) };
-            }
-            if let Ok(core) = unsafe { controller.CoreWebView2() } {
-                if let Ok(core19) = core.cast::<ICoreWebView2_19>() {
-                    let level = if visible {
-                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
-                    } else {
-                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
-                    };
-                    let _ = unsafe { core19.SetMemoryUsageTargetLevel(level) };
-                }
+            } else if let Some(core) = &core {
+                let _ = unsafe {
+                    core.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)
+                };
             }
         })
         .is_err()
@@ -776,11 +794,11 @@ pub fn run() {
                     tauri::WindowEvent::Resized(size) => {
                         let minimized = (size.width == 0 && size.height == 0)
                             || window.is_minimized().unwrap_or(false);
-                        set_windows_main_visibility(window, !minimized);
+                        set_windows_main_visibility(window, !minimized, false);
                     }
                     tauri::WindowEvent::Focused(true) => {
                         if !window.is_minimized().unwrap_or(false) {
-                            set_windows_main_visibility(window, true);
+                            set_windows_main_visibility(window, true, true);
                         }
                     }
                     _ => {}
