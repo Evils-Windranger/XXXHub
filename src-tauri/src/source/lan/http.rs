@@ -1451,8 +1451,13 @@ async fn handle_v2_encrypted_route(
                 .map_err(|_| crate::i18n_err::key("error.lanRequestFormatInvalid"));
             match parsed {
                 Ok(incoming) => {
-                    let clean_incoming = sanitize_lan_sync_payload(incoming, &runtime.source_store);
-                    let local_snap = runtime.local_sync_snapshot();
+                    let requested = incoming.source_org.is_some();
+                    let full = runtime.full_source_org_with(&session.peer);
+                    let mut clean_incoming =
+                        sanitize_lan_sync_payload(incoming, &runtime.source_store);
+                    let mut local_snap = runtime.local_sync_snapshot();
+                    clean_incoming.restrict_source_org(requested, full);
+                    local_snap.restrict_source_org(requested, full);
                     runtime.emit_json(
                         "hg:lan-sync-received",
                         &LanSyncReceivedEvent {

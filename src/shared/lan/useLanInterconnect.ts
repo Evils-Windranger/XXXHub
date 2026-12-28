@@ -854,6 +854,8 @@ export function useLanInterconnect(options: UseLanInterconnectOptions): LanInter
       const fullSnapshot = await optionsRef.current.getLocalSnapshot();
       await api.lanUpdateLocalSnapshot(fullSnapshot).catch(() => {});
       const payload = filterSyncPayload(fullSnapshot, selection);
+      // Explicitly request the peer's pins even when this device has none.
+      if (selection?.sourceOrg !== false) payload.sourceOrg ??= {};
       const res = await api.lanSyncState(session.sessionId, payload);
       if (res.remotePayload) {
         const filteredRemote = filterSyncPayload(res.remotePayload, selection);

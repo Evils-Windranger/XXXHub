@@ -540,6 +540,11 @@ impl LanRuntime {
         }
     }
 
+    fn full_source_org_with(&self, peer: &LanDiscoveredPeer) -> bool {
+        let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
+        cfg.edition == "standard" && peer.edition == "standard"
+    }
+
     pub(crate) fn local_sync_snapshot(&self) -> LanSyncPayload {
         self.local_snapshot
             .lock()
@@ -2586,10 +2591,14 @@ impl LanRuntime {
         let session = self
             .get_session(session_id)
             .ok_or_else(|| crate::i18n_err::key("error.lanNotConnected"))?;
-        let clean_out = sanitize_lan_sync_payload(payload, &self.source_store);
+        let requested = payload.source_org.is_some();
+        let full = self.full_source_org_with(&session.peer);
+        let mut clean_out = sanitize_lan_sync_payload(payload, &self.source_store);
+        clean_out.restrict_source_org(requested, full);
         let resp: V2LibrarySyncResponse =
             post_encrypted_rpc(&session, "/v2/library/sync", &clean_out, 25).await?;
-        let clean_remote = sanitize_lan_sync_payload(resp.remote_payload, &self.source_store);
+        let mut clean_remote = sanitize_lan_sync_payload(resp.remote_payload, &self.source_store);
+        clean_remote.restrict_source_org(requested, full);
 
         if let Some(ref pid) = session.pair_id {
             let _ = self
@@ -3230,6 +3239,7 @@ mod tests {
             LanSourceOrgEntry {
                 alias: Some("我的主源".into()),
                 group: Some("常用".into()),
+                groups: Vec::new(),
                 note: Some("备注".into()),
                 pinned: Some(true),
             },
@@ -3281,8 +3291,8 @@ mod tests {
         assert!(recv_lines.contains_key("com.test.only-a"));
         assert!(!recv_lines.contains_key("com.test.only-b"));
         assert_eq!(
-            recv_sync["payload"]["sourceOrg"]["com.test.only-a"]["alias"].as_str(),
-            Some("我的主源")
+            recv_sync["payload"]["sourceOrg"]["com.test.only-a"],
+            serde_json::json!({ "pinned": true })
         );
 
         // 6. Encrypted handoff over active session.

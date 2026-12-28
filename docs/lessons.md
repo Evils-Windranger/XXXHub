@@ -280,10 +280,12 @@
 | 2026-12-27 | 直放出帧 | 部分设备时间推进且有声但无画面 | 设备的网页解码能力不同，播放事件并不代表已有视频帧 | 结合前台连续走时、视频尺寸和帧计数判断；切换保留暂停意图，避免双音轨 | `src/features/playback/native/engine.ts`；常驻回归待核实 |
 | 2026-12-27 | 直放轨道 | 选轨失败可能误停播放 | 播放与选轨共用失败路径 | 区分菜单与解码错误 | `src/features/playback/native/transport.ts`；常驻回归待核实 |
 | 2026-12-27 | 直放续播 | 直放从头开始 | 起点只传给分片引擎 | 直放元数据就绪后定位一次 | `src/features/playback/VideoSurface.tsx` |
+| 2026-12-28 | 桌面播放窗口恢复 | 最小化后跳回首条，另有切回后有声无画反馈（#774） | 列表将隐藏期间的滚动复位当作用户切条；同尺寸或仅重新聚焦会跳过重绘 | 以当前条目重新对齐并撤销待提交滚动；前台复核合成表面和出帧，不能强制播放。黑屏实机回归待核实 | `src/features/feed/useFeedViewport.ts`、`src-tauri/src/windows_window.rs`、`src/features/playback/foregroundFrame.ts` |
+| 2026-12-28 | 多源导入与分组 | 覆盖导入时原组被替换，深链无法指定组 | 单组写入绑定管理页筛选值 | 导入只对成功源追加分组，移出或替换需显式操作；保留旧版首组字段 | src/features/settings/SourceGroupPicker.tsx、src/shared/model/sourceOrganization.ts |
+| 2026-12-28 | 分组同步边界 | 电视只选置顶仍收到备注，编辑期间同步的新组可能丢失 | 全量快照缺少按端裁剪，旧草稿覆盖当前归属 | 请求与响应均按会话裁剪，单源保存只合并用户增删 | `src-tauri/src/source/lan/sync.rs`、`src/features/settings/SourceOrganizationPanel.tsx` |
 
 新回归的追加方式：
 
 1. 在对应子系统页确认这是当前行为变化，不是提案。
 2. 先验证旧代码可复现（新增常驻回归测试须先经维护者同意，见 `AGENTS.md` 不变量 11），并在本表新增一行。
 3. 来源列写真实 commit/PR 或代码路径；不确定的写“待核实”，不要猜编号。
-| 2026-12-28 | 桌面播放窗口恢复 | 最小化后跳回首条，另有切回后有声无画反馈（#774） | 列表将隐藏期间的滚动复位当作用户切条；同尺寸或仅重新聚焦会跳过重绘 | 以当前条目重新对齐并撤销待提交滚动；前台复核合成表面和出帧，不能强制播放。黑屏实机回归待核实 | `src/features/feed/useFeedViewport.ts`、`src-tauri/src/windows_window.rs`、`src/features/playback/foregroundFrame.ts` |
