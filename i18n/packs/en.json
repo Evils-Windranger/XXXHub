@@ -1463,6 +1463,7 @@
     "lan.verifyCode": "Verification Code",
     "lan.verifyCodeHint": "Confirm the same digits appear on the other screen",
     "lan.waitingConfirmation": "Waiting for confirmation",
+    "nav.backToTab": "Back to {0}",
     "nav.categories": "Categories",
     "nav.home": "Home",
     "nav.profile": "Profile",

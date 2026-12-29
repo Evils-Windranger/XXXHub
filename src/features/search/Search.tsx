@@ -1,13 +1,21 @@
 import { Button, Form, Input, SegmentedControl, Surface } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
 import { Sheet } from "../../shared/ui/ios/overlays";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from "react";
 import { api, fmt, isMobile } from "../../shared/api/api";
 import { isPostCard, isPostsOnlyCapabilities, shouldDefaultSearchToPosts } from "../../shared/api/cardKind";
 import { isSiteAccessError } from "../../shared/api/errorFormat";
 import type { HotSearchVideo, Post, RankItem, VideoCard } from "../../shared/api/types";
 import { buildCardOpenPage } from "../../shared/model/cardOpen";
 import { useAccountScope, useNavigationActions, useNavigationStack, useSearchHistory, useSourceState, useToast } from "../../shared/model/store";
+import {
+  blurMobileSearchDockInput,
+  clearMobileSearchDockRegistration,
+  focusMobileSearchDockInput,
+  syncMobileSearchDock,
+  useMobileSearchDockHosted,
+  type MobileSearchDockActions,
+} from "../../shared/model/mobileSearchDock";
 import { blockReason as evaluateBlockReason, useContentPreferences } from "../../shared/model/contentPreferences";
 import { groupIdsOf, organizationEntry, sourceDisplayName } from "../../shared/model/sourceOrganization";
 import { useSourceOrganization } from "../../shared/model/useSourceOrganization";
@@ -352,6 +360,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     }
   };
 
+  const dockHosted = isMobile && useMobileSearchDockHosted();
   const resetSearch = (focus = true) => {
     results.clear();
     crossSearch.clear();
@@ -359,8 +368,13 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     setSubmitted("");
     setResultSourceFilter("all");
     setTab(isCrossMode ? "video" : defaultTab);
-    if (focus) inputRef.current?.focus();
-    else inputRef.current?.blur();
+    if (dockHosted) {
+      if (focus) focusMobileSearchDockInput();
+      else blurMobileSearchDockInput();
+    } else {
+      if (focus) inputRef.current?.focus();
+      else inputRef.current?.blur();
+    }
     scrollRef.current?.scrollTo({ top: 0 });
   };
   resetSearchRef.current = resetSearch;
@@ -631,6 +645,38 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   }, [isCrossMode, activeScopeOption, searchableNonArchived.length, postsOnlySource, capabilities.posts]);
 
   const activeSourceLabel = activeSource ? sourceDisplayName(activeSource, organization) : "";
+  const dockHandlersRef = useRef({
+    onChange: (_value: string) => {},
+    onSubmit: (_value: string) => {},
+    onClear: () => {},
+  });
+  dockHandlersRef.current = {
+    onChange: (next: string) => {
+      setQ(next);
+      if (!next && submitted) {
+        setSubmitted("");
+        setResultSourceFilter("all");
+        results.clear();
+        crossSearch.clear();
+      }
+    },
+    onSubmit: (value: string) => submit(value),
+    onClear: () => resetSearch(true),
+  };
+  const dockActions = useMemo<MobileSearchDockActions>(() => ({
+    onChange: (value) => dockHandlersRef.current.onChange(value),
+    onSubmit: (value) => dockHandlersRef.current.onSubmit(value),
+    onClear: () => dockHandlersRef.current.onClear(),
+  }), []);
+  useLayoutEffect(() => {
+    if (!dockHosted) {
+      clearMobileSearchDockRegistration(dockActions);
+      return;
+    }
+    syncMobileSearchDock({ query: q, submitted, placeholder: searchPlaceholder }, dockActions);
+  }, [dockHosted, q, submitted, searchPlaceholder, dockActions]);
+  useEffect(() => () => clearMobileSearchDockRegistration(dockActions), [dockActions]);
+
   const canAutoLoad = Boolean(
     !isCrossMode && active && submitted && result && result.keyword === submitted && result.kind === tab
     && result.page < result.pages && !loading && !err && !results.autoLoadPaused,
@@ -644,43 +690,57 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     rootMargin: "300px",
   });
 
+  const minimalDockedQueryHeading = dockHosted && querying && scopeOptions.length <= 1;
+
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
-      <div className={`ios-page-heading shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
+      <div className={`ios-page-heading shrink-0 ${scrolled ? "is-scrolled" : ""} ${minimalDockedQueryHeading ? "is-dock-query-minimal" : ""}`}>
         {!(isMobile && querying) && (
           <div className="flex items-center justify-between gap-3">
             <h1 className="ios-page-title">{tr("common.search")}</h1>
-            {isMobile && <ActiveSourcePill />}
+            {isMobile && (
+              <div className="flex items-center gap-2 shrink-0">
+                {dockHosted && capabilities.catalog.rankings && (
+                  <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
+                    className="ios-icon-button ios-search-shortcut is-header-action">
+                    <ITrophy size={18} />
+                  </Button>
+                )}
+                <ActiveSourcePill />
+              </div>
+            )}
           </div>
         )}
-        {/* 搜索栏 */}
-        <div className={`${isMobile && querying ? "mt-1" : "mt-3.5"} flex items-center gap-2.5`}>
-          <Form className="ios-search-form flex-1 min-w-0 flex items-center gap-2"
-            onSubmit={(e) => { e.preventDefault(); submit(q); }}>
-            <ISearch size={17} className="text-mut shrink-0" />
-            <Input aria-label={searchPlaceholder} ref={inputRef} value={q}
-              onChange={(e) => {
-                const next = e.target.value;
-                setQ(next);
-                if (!next && submitted) { setSubmitted(""); setResultSourceFilter("all"); results.clear(); crossSearch.clear(); }
-              }}
-              placeholder={searchPlaceholder}
-              className={`flex-1 min-w-0 bg-transparent ${isMobile ? "text-[16px]" : "text-[16px] sm:text-[14px]"} text-on placeholder-dim outline-none`} />
-            {(q || submitted) && <Button aria-label={tr("common.clearSearch")} type="button" onClick={() => resetSearch()} className="ios-icon-button ios-search-clear"><IClose size={16} /></Button>}
-          </Form>
-          {isMobile && capabilities.catalog.rankings && (
-            <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
-              className="ios-icon-button ios-search-shortcut">
-              <ITrophy size={19} />
-            </Button>
-          )}
-        </div>
+        {/* 搜索栏（直板移动端由底部变形液态玻璃搜索胶囊承接，避免顶底双搜索栏重复） */}
+        {!dockHosted && (
+          <div className={`${isMobile && querying ? "mt-1" : "mt-3.5"} flex items-center gap-2.5`}>
+            <Form className="ios-search-form flex-1 min-w-0 flex items-center gap-2"
+              onSubmit={(e) => { e.preventDefault(); submit(q); }}>
+              <ISearch size={17} className="text-mut shrink-0" />
+              <Input aria-label={searchPlaceholder} ref={inputRef} value={q}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setQ(next);
+                  if (!next && submitted) { setSubmitted(""); setResultSourceFilter("all"); results.clear(); crossSearch.clear(); }
+                }}
+                placeholder={searchPlaceholder}
+                className={`flex-1 min-w-0 bg-transparent ${isMobile ? "text-[16px]" : "text-[16px] sm:text-[14px]"} text-on placeholder-dim outline-none`} />
+              {(q || submitted) && <Button aria-label={tr("common.clearSearch")} type="button" onClick={() => resetSearch()} className="ios-icon-button ios-search-clear"><IClose size={16} /></Button>}
+            </Form>
+            {isMobile && capabilities.catalog.rankings && (
+              <Button onClick={() => push({ kind: "ranks" })} aria-label={tr("app.rankings")}
+                className="ios-icon-button ios-search-shortcut">
+                <ITrophy size={19} />
+              </Button>
+            )}
+          </div>
+        )}
         {scopeOptions.length > 1 && (
           <div
             role="group"
             aria-label={tr("search.searchScope")}
             data-tab-swipe-ignore=""
-            className="ios-search-scope-strip mt-2 flex items-center gap-1.5 scroll-x pb-0.5"
+            className={`ios-search-scope-strip ${dockHosted ? (querying ? "mt-1" : "mt-2.5") : "mt-2"} flex items-center gap-1.5 scroll-x pb-0.5`}
           >
             {baseScopes.map((opt) => (
               <Button

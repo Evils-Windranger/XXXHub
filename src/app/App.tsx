@@ -1,5 +1,5 @@
 import { LiquidIndicator, Loader } from "../shared/ui/ios/effects";
-import { Button } from "../shared/ui/ios/controls";
+import { Button, Form, Input } from "../shared/ui/ios/controls";
 import { lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent as ReactAnimationEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { NAV_BUCKETS, useAccount, useLoginModal, useNavigation, useNavigationActions, useNavigationStack, usePlaybackChrome, usePreferences, useSourceState, useToast, type NavBucket, type Page, type Tab } from "../shared/model/store";
 import { PageCoveredContext, PageEnteringContext } from "../shared/model/pageVisibility";
@@ -55,7 +55,16 @@ import { DuoSeatedDeckContext, HomeNavIdleContext, type HomeNavIdle } from "../f
 import { Empty, ToastHost } from "../shared/ui/ui";
 import ErrorBoundary from "../shared/ui/ErrorBoundary";
 import { tracePlayback } from "../shared/diagnostics/playbackDiagnostics";
-import { IGrid, IGridF, IHome, IHomeF, ISearch, ISearchF, IUser, IUserF } from "../shared/ui/icons";
+import { IBack, IClose, IGrid, IGridF, IHome, IHomeF, ISearch, ISearchF, IUser, IUserF } from "../shared/ui/icons";
+import {
+  blurMobileSearchDockInput,
+  changeMobileSearchDock,
+  clearMobileSearchDock,
+  registerMobileSearchDockInput,
+  setMobileSearchDockHosted,
+  submitMobileSearchDock,
+  useMobileSearchDockState,
+} from "../shared/model/mobileSearchDock";
 import { isNativePipActive, subscribeNativePip } from "../features/playback/nativePip";
 import { isVideoInWebPip, subscribeWebPip } from "../features/playback/webPip";
 import AppUpdateDot from "../shared/ui/AppUpdateDot";
@@ -206,6 +215,7 @@ function useAvailableTabs(): readonly Tab[] {
 
 type TabSwipeVisual = {
   phase: "idle" | "dragging" | "settling";
+  dragTabs: readonly Tab[];
   visibleTabs: readonly Tab[];
   targetTab: Tab | null;
   targetIndex: number;
@@ -215,6 +225,7 @@ type TabSwipeVisual = {
 
 const IDLE_TAB_SWIPE: TabSwipeVisual = {
   phase: "idle",
+  dragTabs: [],
   visibleTabs: [],
   targetTab: null,
   targetIndex: 0,
@@ -266,11 +277,67 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   ] as const;
   const duoVertical = duoEdge === "right" || duoEdge === "left";
   const allAvailable = allItems.filter(item => availableTabs.includes(item.key));
-  const searchItem = duoVertical ? allAvailable.find(item => item.key === "search") : undefined;
-  const items = searchItem ? allAvailable.filter(item => item.key !== "search") : allAvailable;
+  const rawSearchItem = allAvailable.find(item => item.key === "search");
+  const mainItems = rawSearchItem ? allAvailable.filter(item => item.key !== "search") : allAvailable;
+  const splitSearch = !duoVertical && Boolean(rawSearchItem) && mainItems.length > 0;
+  const duoSearchItem = duoVertical && mainItems.length > 0 ? rawSearchItem : undefined;
+  const splitSearchItem = splitSearch ? rawSearchItem : undefined;
+  const items = (duoSearchItem || splitSearchItem) ? mainItems : allAvailable;
   const tabKeys = items.map(item => item.key);
+  const [lastMainTab, setLastMainTab] = useState<Tab>(() => (
+    tab !== "search" && items.some(item => item.key === tab) ? tab : (items[0]?.key ?? "home")
+  ));
+  useEffect(() => {
+    if (tab !== "search" && items.some(item => item.key === tab)) {
+      setLastMainTab(tab);
+    }
+  }, [tab, items]);
+  const returnTabItem = items.find(item => item.key === lastMainTab) ?? items[0];
   const activeIndex = items.findIndex(item => item.key === tab);
-  const index = Math.max(0, activeIndex);
+  const fallbackIndex = Math.max(0, items.findIndex(item => item.key === returnTabItem?.key));
+  const index = activeIndex >= 0 ? activeIndex : fallbackIndex;
+  const searchMorph = splitSearch && tab === "search";
+  const dockState = useMobileSearchDockState();
+  const [searchInputFocused, setSearchInputFocused] = useState(false);
+  const [imeLift, setImeLift] = useState(0);
+
+  useEffect(() => {
+    setMobileSearchDockHosted(splitSearch);
+    return () => setMobileSearchDockHosted(false);
+  }, [splitSearch]);
+
+  useEffect(() => {
+    if (!searchMorph) {
+      setSearchInputFocused(false);
+      setImeLift(0);
+    }
+  }, [searchMorph]);
+
+  useEffect(() => {
+    if (!searchMorph || !searchInputFocused || typeof window === "undefined") {
+      setImeLift(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let rafId = 0;
+    const syncLift = () => {
+      rafId = 0;
+      const offset = Math.round(window.innerHeight - (vv.height + vv.offsetTop));
+      setImeLift(offset > 60 ? offset : 0);
+    };
+    const onViewport = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(syncLift);
+    };
+    syncLift();
+    vv.addEventListener("resize", onViewport);
+    vv.addEventListener("scroll", onViewport);
+    return () => {
+      vv.removeEventListener("resize", onViewport);
+      vv.removeEventListener("scroll", onViewport);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [searchMorph, searchInputFocused]);
   const glassRef = useRef<HTMLDivElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
   const glowRef = useRef<HTMLSpanElement>(null);
@@ -363,12 +430,9 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   }, []);
 
   const overVideo = tab === "home";
-  const shrinkEligible = !duoVertical && !overVideo;
+  const shrinkEligible = !duoVertical && !overVideo && !searchMorph;
   const [shrunk, setShrunk] = useState(false);
   const effectiveShrunk = shrinkEligible && shrunk;
-  const splitSearchTab = shrinkEligible && tab !== "search"
-    ? allAvailable.find((item) => item.key === "search")
-    : undefined;
   const shrunkRef = useRef(effectiveShrunk);
   shrunkRef.current = effectiveShrunk;
 
@@ -508,7 +572,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (duoVertical || effectiveShrunk) return;
+    if (duoVertical || effectiveShrunk || searchMorph) return;
     suppressClickRef.current = false;
     window.clearTimeout(suppressTimerRef.current);
     if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -657,39 +721,26 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   const hidden = idlePhase === "hidden";
 
   const swipeMoving = swipe.visual.phase !== "idle";
+  const glassCollapsed = effectiveShrunk || searchMorph;
+  const dockPlaceholder = dockState.placeholder || tr("common.search");
+  const navStyle: CSSProperties | undefined = homeIdle || imeLift > 0
+    ? {
+        ...(homeIdle ? { "--idle-controls-opacity": homeIdle.fadeOpacity } : {}),
+        ...(imeLift > 0 ? { "--search-ime-lift": `${imeLift}px` } : {}),
+      } as CSSProperties
+    : undefined;
 
-  return <nav className="hg-tabbar ios-mobile-nav" aria-label={tr("app.mainNavigation")} data-over-video={overVideo}
-      data-shrunk={effectiveShrunk ? "true" : undefined}
+  const glassElement = (
+    <div ref={glassRef} className="hg-glass" data-dragging={dragState.active ? "true" : undefined}
       data-swiping={swipeMoving ? "true" : undefined}
-      data-home-nav-idle={idlePhase || undefined} inert={hidden || undefined} aria-hidden={hidden || undefined}
-      style={homeIdle ? { "--idle-controls-opacity": homeIdle.fadeOpacity } as CSSProperties : undefined}
-      onPointerDownCapture={homeIdle?.onActivity}
-      onFocusCapture={(event) => {
-        try {
-          if (event.target.matches(":focus-visible")) {
-            setKeyboardFocus(true);
-            if (shrunkRef.current) setShrunk(false);
-          } else {
-            setKeyboardFocus(false);
-          }
-        } catch { setKeyboardFocus(false); }
-        homeIdle?.onActivity();
-      }}
-      onBlurCapture={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget)) return;
-        setKeyboardFocus(false);
-        homeIdle?.onActivity();
-      }}>
-      <div ref={glassRef} className="hg-glass" data-dragging={dragState.active ? "true" : undefined}
-        data-swiping={swipeMoving ? "true" : undefined}
-        aria-hidden={effectiveShrunk || undefined}
-        inert={effectiveShrunk || undefined}
-        style={{ "--tab-count": Math.max(1, items.length) } as CSSProperties}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={(e) => finishDrag(e, false)}
-        onPointerCancel={(e) => finishDrag(e, true)}
-        onClickCapture={onClickCapture}>
+      aria-hidden={glassCollapsed || undefined}
+      inert={glassCollapsed || undefined}
+      style={{ "--tab-count": Math.max(1, items.length) } as CSSProperties}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(e) => finishDrag(e, false)}
+      onPointerCancel={(e) => finishDrag(e, true)}
+      onClickCapture={onClickCapture}>
       <span ref={glowRef} className="ios-nav-glow" aria-hidden="true" />
       <div ref={dropRef} className={`hg-drop${dragState.active ? " is-dragging" : ""}`} aria-hidden="true"><LiquidIndicator /></div>
       <div className="ios-mobile-nav-items">
@@ -737,16 +788,45 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
         })}
       </div>
     </div>
-    {shrinkEligible && (() => {
-      const activeItem = items[index] ?? items[0];
-      const ActiveGlyph = activeItem?.Active ?? IHomeF;
-      return (
-        <div className="ios-mobile-shrunk-dock" aria-hidden={!effectiveShrunk || undefined}>
-          {activeItem && (
+  );
+
+  const activeItem = items[index] ?? items[0];
+  const ActiveGlyph = activeItem?.Active ?? IHomeF;
+
+  return <nav className="hg-tabbar ios-mobile-nav" aria-label={tr("app.mainNavigation")} data-over-video={overVideo}
+      data-split-search={splitSearch ? "true" : undefined}
+      data-shrunk={effectiveShrunk ? "true" : undefined}
+      data-search-morph={searchMorph ? "true" : undefined}
+      data-ime-lifted={imeLift > 0 ? "true" : undefined}
+      data-swiping={swipeMoving ? "true" : undefined}
+      data-home-nav-idle={idlePhase || undefined} inert={hidden || undefined} aria-hidden={hidden || undefined}
+      style={navStyle}
+      onPointerDownCapture={homeIdle?.onActivity}
+      onFocusCapture={(event) => {
+        try {
+          if (event.target.matches(":focus-visible")) {
+            setKeyboardFocus(true);
+            if (shrunkRef.current) setShrunk(false);
+          } else {
+            setKeyboardFocus(false);
+          }
+        } catch { setKeyboardFocus(false); }
+        homeIdle?.onActivity();
+      }}
+      onBlurCapture={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        setKeyboardFocus(false);
+        homeIdle?.onActivity();
+      }}>
+      {splitSearch && splitSearchItem ? (
+        <div className="ios-mobile-dock-track">
+          {glassElement}
+          {!overVideo && activeItem && (
             <Button
               type="button"
               className="ios-mobile-shrunk-orb"
               aria-label={activeItem.label}
+              aria-hidden={!effectiveShrunk || undefined}
               tabIndex={effectiveShrunk ? 0 : -1}
               onClick={() => {
                 triggerHaptic("tick");
@@ -756,40 +836,111 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
               <ActiveGlyph size={21} />
             </Button>
           )}
-          {splitSearchTab && (
+          {returnTabItem && (
             <Button
               type="button"
-              className="ios-mobile-search-orb"
-              aria-label={splitSearchTab.label}
-              aria-hidden={!effectiveShrunk || undefined}
-              tabIndex={effectiveShrunk ? 0 : -1}
+              className="ios-mobile-morph-back"
+              aria-label={tr("nav.backToTab", returnTabItem.label)}
+              aria-hidden={!searchMorph || undefined}
+              tabIndex={searchMorph ? 0 : -1}
               onClick={() => {
+                triggerHaptic("tick");
+                blurMobileSearchDockInput();
+                swipe.clearSuppress();
+                setTab(returnTabItem.key);
+              }}
+            >
+              <IBack size={20} />
+            </Button>
+          )}
+          <div className="ios-mobile-search-shell" data-expanded={searchMorph ? "true" : undefined}>
+            <Button
+              type="button"
+              className="ios-mobile-nav-item ios-mobile-search-orb"
+              aria-current={searchMorph ? "page" : undefined}
+              onClick={() => {
+                if (searchMorph) {
+                  window.dispatchEvent(new Event("hg:search-reset"));
+                  return;
+                }
                 triggerHaptic("tap");
                 setShrunk(false);
                 swipe.clearSuppress();
                 setTab("search");
               }}
             >
+              <ISearch size={searchMorph ? 18 : 21} />
+              <span>{splitSearchItem.label}</span>
+            </Button>
+            {searchMorph && (
+              <Form
+                className="ios-mobile-search-morph-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  blurMobileSearchDockInput();
+                  submitMobileSearchDock(dockState.query);
+                }}
+              >
+                <Input
+                  ref={registerMobileSearchDockInput}
+                  aria-label={dockPlaceholder}
+                  placeholder={dockPlaceholder}
+                  value={dockState.query}
+                  enterKeyHint="search"
+                  onFocus={() => setSearchInputFocused(true)}
+                  onBlur={() => setSearchInputFocused(false)}
+                  onChange={(event) => changeMobileSearchDock(event.target.value)}
+                  className="ios-mobile-search-morph-input"
+                />
+                {(dockState.query || dockState.submitted) && (
+                  <Button
+                    type="button"
+                    aria-label={tr("common.clearSearch")}
+                    onClick={() => clearMobileSearchDock()}
+                    className="ios-icon-button ios-mobile-search-morph-clear"
+                  >
+                    <IClose size={16} />
+                  </Button>
+                )}
+              </Form>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {glassElement}
+          {shrinkEligible && activeItem && (
+            <div className="ios-mobile-shrunk-dock" aria-hidden={!effectiveShrunk || undefined}>
+              <Button
+                type="button"
+                className="ios-mobile-shrunk-orb"
+                aria-label={activeItem.label}
+                tabIndex={effectiveShrunk ? 0 : -1}
+                onClick={() => {
+                  triggerHaptic("tick");
+                  setShrunk(false);
+                }}
+              >
+                <ActiveGlyph size={21} />
+              </Button>
+            </div>
+          )}
+          {duoSearchItem && (
+            <Button className="ios-duo-search-orb" aria-label={duoSearchItem.label} aria-current={tab === "search" ? "page" : undefined}
+              onClick={() => {
+                if (tab === "search") {
+                  window.dispatchEvent(new Event("hg:search-reset"));
+                  return;
+                }
+                swipe.clearSuppress();
+                setTab("search");
+              }}>
               <ISearch size={20} />
             </Button>
           )}
-        </div>
-      );
-    })()}
-    {searchItem && (
-      <Button className="ios-duo-search-orb" aria-label={searchItem.label} aria-current={tab === "search" ? "page" : undefined}
-        onClick={() => {
-          if (tab === "search") {
-            window.dispatchEvent(new Event("hg:search-reset"));
-            return;
-          }
-          swipe.clearSuppress();
-          setTab("search");
-        }}>
-        <ISearch size={20} />
-      </Button>
-    )}
-  </nav>;
+        </>
+      )}
+    </nav>;
 });
 
 /* ============ 堆栈页面 ============ */
@@ -1398,9 +1549,9 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
   useLayoutEffect(() => {
     const currentSwipe = swipeRef.current;
     if (!currentSwipe) return;
-    const { phase, visibleTabs, targetIndex, fromPos, targetTab } = swipeVisual;
+    const { phase, dragTabs, visibleTabs, targetIndex, fromPos, targetTab } = swipeVisual;
     const panes = currentSwipe.panesRef.current;
-    const tabs = availableTabsRef.current;
+    const tabs = dragTabs.length ? dragTabs : availableTabsRef.current;
     if (covered || phase === "idle") {
       for (const el of Object.values(panes)) {
         if (!el) continue;
@@ -1528,6 +1679,7 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
       if (startIndex + 1 < tabs.length && tabs[startIndex + 1]) initialTabs.push(tabs[startIndex + 1]);
       const next: TabSwipeVisual = {
         phase: "dragging",
+        dragTabs: tabs,
         visibleTabs: initialTabs,
         targetTab: null,
         targetIndex: startIndex,
@@ -1548,9 +1700,10 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
       const visibleTabs = prev.phase === "dragging" && needed.every(k => prev.visibleTabs.includes(k))
         ? prev.visibleTabs
         : needed;
-      if (prev.phase !== "dragging" || !sameTabList(prev.visibleTabs, visibleTabs)) {
+      if (prev.phase !== "dragging" || !sameTabList(prev.visibleTabs, visibleTabs) || !sameTabList(prev.dragTabs, tabs)) {
         const next: TabSwipeVisual = {
           phase: "dragging",
+          dragTabs: tabs,
           visibleTabs,
           targetTab: null,
           targetIndex: low,
@@ -1584,6 +1737,7 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
       const visibleSet = new Set<Tab>([tabs[low], tabs[high], targetTab]);
       const next: TabSwipeVisual = {
         phase: "settling",
+        dragTabs: tabs,
         visibleTabs: [...visibleSet],
         targetTab,
         targetIndex,

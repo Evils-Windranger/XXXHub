@@ -896,6 +896,8 @@ html.theme-light .ios-overlay.playback-settings-overlay {
 .ios-form.ios-search-form { height:52px; min-height:52px; padding-inline:16px 4px; }
 .ios-search-form>.ios-search-clear { width:40px; height:40px; background:transparent; border:0; box-shadow:none; }
 .ios-search-shortcut.ios-icon-button { width:52px; height:52px; color:var(--p-accent); }
+.ios-search-shortcut.is-header-action.ios-icon-button { width:40px; height:40px; border-radius:999px; }
+.ios-page-heading.is-dock-query-minimal { padding-top:calc(var(--sat,0px) + 6px); padding-bottom:2px; }
 @media (pointer:fine) {
   .ios-form.ios-search-form { height:44px; min-height:44px; }
   .ios-search-shortcut.ios-icon-button { width:44px; height:44px; }
@@ -1168,11 +1170,22 @@ html.theme-transitioning .ios-toast-host>div { -webkit-backdrop-filter:none; bac
 html.theme-transitioning .ios-dialog { background:var(--ios-glass-solid); }
 html.theme-transitioning .ios-toast-host>div { background:var(--p-s1); }
 
-/* Crystal Clear Liquid Glass floating mobile navigation + pure GPU dual-island cross-compositing. */
+/* Crystal Clear Liquid Glass floating mobile navigation + persistent split Search orb + Search-active morphing input dock. */
 html:not([data-ios-duo-bar-edge]) .ios-mobile-nav {
   display:flex;
   align-items:center;
   justify-content:center;
+  transition:transform .22s var(--motion-glide);
+}
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-ime-lifted="true"] {
+  padding-bottom:8px;
+  transform:translate3d(0,calc(-1 * var(--search-ime-lift, 0px)),0);
+}
+.ios-mobile-dock-track {
+  position:relative;
+  width:min(100%,380px);
+  height:58px;
+  pointer-events:none;
 }
 html:not([data-ios-duo-bar-edge]) .ios-mobile-nav .hg-glass {
   margin-inline:0;
@@ -1187,7 +1200,16 @@ html:not([data-ios-duo-bar-edge]) .ios-mobile-nav .hg-glass {
     border-color .22s ease,
     box-shadow .22s ease;
 }
-.ios-mobile-nav .hg-glass {
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"] .hg-glass {
+  position:absolute;
+  left:0;
+  top:0;
+  width:calc(100% - 68px);
+  height:58px;
+}
+.ios-mobile-nav .hg-glass,
+.ios-mobile-search-shell,
+.ios-mobile-morph-back.ios-button {
   background:rgb(18 22 30 / .78);
   border:1px solid rgb(240 246 255 / .14);
   -webkit-backdrop-filter:blur(26px) saturate(215%) brightness(1.08);
@@ -1195,7 +1217,8 @@ html:not([data-ios-duo-bar-edge]) .ios-mobile-nav .hg-glass {
   box-shadow:0 4px 16px rgb(0 0 0 / .20);
 }
 .ios-mobile-shrunk-orb.ios-button::before,
-.ios-mobile-search-orb.ios-button::before {
+.ios-mobile-search-shell::before,
+.ios-mobile-morph-back.ios-button::before {
   content:"";
   position:absolute;
   inset:0;
@@ -1230,8 +1253,153 @@ html:not([data-ios-duo-bar-edge]) .ios-mobile-nav .hg-glass {
 .ios-mobile-nav .ios-mobile-nav-item[data-preview=true] { color:#ffffff; font-weight:var(--hg-fw-700, 700); }
 .ios-mobile-nav .hg-glass[data-dragging=true] .ios-mobile-nav-item[aria-current=page]:not([data-preview=true]) { color:rgb(232 240 255 / .72); }
 
-/* 浅色内容区使用浅底选中块；视频上的导航沿用深色衬底。 */
-html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass {
+/* Right standalone Search orb that seamlessly morphs into the bottom search input capsule on Search tab. */
+.ios-mobile-search-shell {
+  position:absolute;
+  right:0;
+  top:50%;
+  width:58px;
+  height:58px;
+  border-radius:999px;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  pointer-events:auto;
+  z-index:4;
+  transform:translate3d(0,-50%,0);
+  transform-origin:right center;
+  transition:
+    transform .30s var(--motion-glide),
+    width .30s var(--motion-glide),
+    height .26s var(--motion-glide),
+    background-color .22s ease,
+    border-color .22s ease,
+    box-shadow .22s ease;
+}
+.ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item {
+  position:relative;
+  z-index:2;
+  flex:0 0 100%;
+  width:100%;
+  height:100%;
+  min-width:44px !important;
+  min-inline-size:44px !important;
+  min-block-size:44px !important;
+  padding:0;
+  gap:0;
+  border:0;
+  border-radius:999px;
+  background:transparent;
+  color:#ffffff;
+}
+.ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item > span {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-shrunk="true"] .ios-mobile-search-shell {
+  transform:translate3d(0,-50%,0) scale(.8965);
+}
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-search-morph="true"] .ios-mobile-search-shell {
+  width:calc(100% - 64px);
+  height:54px;
+  padding-inline:4px 5px;
+  transform:translate3d(0,-50%,0);
+}
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-search-morph="true"] .ios-mobile-search-shell:focus-within {
+  border-color:color-mix(in srgb,var(--p-accent) 56%,rgb(255 255 255 / .24));
+  box-shadow:0 4px 16px rgb(0 0 0 / .24),0 0 0 2px color-mix(in srgb,var(--p-accent) 26%,transparent);
+}
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-search-morph="true"] .ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item {
+  flex:0 0 44px;
+  width:44px;
+  height:44px;
+  color:var(--p-accent);
+}
+.ios-mobile-search-morph-form.ios-form {
+  position:relative;
+  z-index:2;
+  flex:1 1 auto;
+  min-width:0;
+  height:100%;
+  min-height:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  display:flex;
+  align-items:center;
+  gap:2px;
+}
+.ios-mobile-search-morph-input.ios-input {
+  flex:1 1 auto;
+  min-width:0;
+  width:100%;
+  height:100%;
+  min-height:44px;
+  padding:0 4px 0 0;
+  border:0 !important;
+  border-radius:0;
+  background:transparent !important;
+  box-shadow:none !important;
+  color:#ffffff;
+  font-size:16px;
+  line-height:1.3;
+  outline:none;
+}
+.ios-mobile-search-morph-input.ios-input::placeholder { color:rgb(232 240 255 / .62); }
+.ios-mobile-search-morph-clear.ios-icon-button {
+  flex:0 0 40px;
+  width:40px;
+  height:40px;
+  min-width:40px !important;
+  min-inline-size:40px !important;
+  min-block-size:40px !important;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  color:rgb(232 240 255 / .78);
+}
+
+/* Left return orb shown while Search bottom input capsule is expanded. */
+.ios-mobile-morph-back.ios-button {
+  position:absolute;
+  left:0;
+  top:50%;
+  margin-top:-27px;
+  width:54px;
+  height:54px;
+  min-width:54px !important;
+  min-inline-size:54px !important;
+  min-block-size:54px !important;
+  padding:0;
+  border-radius:999px;
+  overflow:hidden;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  color:#ffffff;
+  z-index:3;
+  opacity:0;
+  pointer-events:none;
+  transform:translate3d(20px,0,0) scale(.74);
+  transition:transform .30s var(--motion-glide),opacity .22s ease,background-color .22s ease,border-color .22s ease,box-shadow .22s ease;
+}
+.ios-mobile-morph-back.ios-button > svg { position:relative; z-index:2; }
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-search-morph="true"] .ios-mobile-morph-back.ios-button {
+  opacity:1;
+  transform:translate3d(0,0,0) scale(1);
+  pointer-events:auto;
+}
+
+/* 浅色内容区使用浅底选中块与配对玻璃搜索球/变形输入框；视频上的导航沿用深色衬底。 */
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-shell,
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-morph-back.ios-button {
   background:rgb(255 255 255 / .78);
   border:1px solid rgb(18 24 38 / .14);
   -webkit-backdrop-filter:blur(26px) saturate(195%) brightness(1.02);
@@ -1239,7 +1407,8 @@ html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass {
   box-shadow:0 4px 16px rgb(16 22 36 / .10);
 }
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-shrunk-orb.ios-button::before,
-html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-orb.ios-button::before {
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-shell::before,
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-morph-back.ios-button::before {
   background:linear-gradient(130deg,rgb(255 255 255 / .74) 0%,rgb(255 255 255 / .18) 38%,transparent 62%,rgb(255 255 255 / .26) 100%);
 }
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-nav-glow {
@@ -1253,6 +1422,16 @@ html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-nav-ite
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-nav-item[aria-current=page],
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-nav-item[data-preview=true] { color:var(--p-primary); }
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-dragging=true] .ios-mobile-nav-item[aria-current=page]:not([data-preview=true]) { color:rgb(20 24 33 / .76); }
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item,
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-morph-back.ios-button { color:var(--p-on); }
+html.theme-light .ios-mobile-nav:not([data-over-video=true])[data-search-morph="true"] .ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item { color:var(--p-primary); }
+html.theme-light .ios-mobile-nav:not([data-over-video=true])[data-search-morph="true"] .ios-mobile-search-shell:focus-within {
+  border-color:color-mix(in srgb,var(--p-primary) 52%,rgb(18 24 38 / .18));
+  box-shadow:0 14px 36px rgb(16 22 36 / .16),0 0 0 2px color-mix(in srgb,var(--p-primary) 20%,transparent),inset 0 1px .5px rgb(255 255 255 / .94);
+}
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-morph-input.ios-input { color:var(--p-on); }
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-morph-input.ios-input::placeholder { color:rgb(20 24 33 / .56); }
+html.theme-light .ios-mobile-nav:not([data-over-video=true]) .ios-mobile-search-morph-clear.ios-icon-button { color:var(--p-mut); }
 
 /* Pure GPU dual-island shrunk dock (fixed 52px orbs; only transform + opacity animate, zero layout reflow). */
 .ios-mobile-shrunk-dock {
@@ -1267,8 +1446,7 @@ html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-drag
   pointer-events:none;
   z-index:3;
 }
-.ios-mobile-shrunk-orb.ios-button,
-.ios-mobile-search-orb.ios-button {
+.ios-mobile-shrunk-orb.ios-button {
   position:relative;
   overflow:hidden;
   flex:0 0 auto;
@@ -1284,25 +1462,25 @@ html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-drag
   border-radius:999px;
   border:1px solid rgb(240 246 255 / .26);
   background:rgb(18 22 33 / .46);
-  color:#ffffff;
+  color:var(--p-accent);
   -webkit-backdrop-filter:blur(26px) saturate(215%) brightness(1.08);
   backdrop-filter:blur(26px) saturate(215%) brightness(1.08);
   box-shadow:0 4px 16px rgb(0 0 0 / .20);
   opacity:0;
   pointer-events:none;
+  transform:translate3d(28px,6px,0) scale(.76);
   transition:transform .32s var(--motion-glide),opacity .22s ease;
 }
-.ios-mobile-shrunk-orb.ios-button {
-  color:var(--p-accent);
-  transform:translate3d(28px,6px,0) scale(.76);
+.ios-mobile-dock-track > .ios-mobile-shrunk-orb.ios-button {
+  position:absolute;
+  left:0;
+  top:50%;
+  margin-top:-26px;
+  z-index:3;
+  transform:translate3d(24px,0,0) scale(.76);
 }
-.ios-mobile-search-orb.ios-button {
-  transform:translate3d(-28px,6px,0) scale(.76);
-}
-.ios-mobile-shrunk-orb.ios-button > svg,
-.ios-mobile-search-orb.ios-button > svg { position:relative; z-index:2; }
-html.theme-light .ios-mobile-shrunk-orb.ios-button,
-html.theme-light .ios-mobile-search-orb.ios-button {
+.ios-mobile-shrunk-orb.ios-button > svg { position:relative; z-index:2; }
+html.theme-light .ios-mobile-shrunk-orb.ios-button {
   background:rgb(255 255 255 / .78);
   border-color:rgb(18 24 38 / .14);
   color:var(--p-primary);
@@ -1310,13 +1488,13 @@ html.theme-light .ios-mobile-search-orb.ios-button {
   backdrop-filter:blur(28px) saturate(210%) brightness(1.03);
   box-shadow:0 4px 16px rgb(16 22 36 / .10);
 }
-html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-shrunk="true"] .hg-glass {
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-shrunk="true"] .hg-glass,
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-search-morph="true"] .hg-glass {
   opacity:0;
-  transform:translate3d(0,8px,0) scale(.86,.9);
+  transform:translate3d(-18px,0,0) scale(.76,.88);
   pointer-events:none;
 }
-html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-shrunk="true"] .ios-mobile-shrunk-orb.ios-button,
-html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-shrunk="true"] .ios-mobile-search-orb.ios-button {
+html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-shrunk="true"] .ios-mobile-shrunk-orb.ios-button {
   opacity:1;
   transform:translate3d(0,0,0) scale(1);
   pointer-events:auto;
@@ -1326,57 +1504,74 @@ html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-shrunk="true"] .ios-mobil
    platforms (Invariant 14) to prevent per-frame GPU framebuffer readbacks over hardware <video>. */
 .ios-mobile-nav[data-over-video=true] { --ios-glass-solid:#0f1218; --glass-blur:14px; }
 .ios-mobile-nav[data-over-video=true] .hg-glass,
+.ios-mobile-nav[data-over-video=true] .ios-mobile-search-shell,
+.ios-mobile-nav[data-over-video=true] .ios-mobile-morph-back.ios-button,
 .ios-mobile-nav .hg-glass[data-dragging=true],
 .ios-mobile-nav .hg-glass[data-swiping=true],
 .ios-mobile-nav[data-swiping=true] .ios-mobile-shrunk-orb.ios-button,
-.ios-mobile-nav[data-swiping=true] .ios-mobile-search-orb.ios-button,
+.ios-mobile-nav[data-swiping=true] .ios-mobile-search-shell,
+.ios-mobile-nav[data-swiping=true] .ios-mobile-morph-back.ios-button,
 [data-tab-transitioning="true"] ~ .ios-mobile-nav .hg-glass,
 [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-[data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button,
+[data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-shell,
+[data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button,
 .ios-layer-reveal ~ .ios-mobile-nav .hg-glass,
 .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-.ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button,
+.ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-shell,
+.ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button,
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-dragging=true],
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-swiping=true],
 html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
 html.theme-light .ios-layer-reveal ~ .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
 html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-shrunk-orb.ios-button,
-html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-search-orb.ios-button,
+html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-search-shell,
+html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-morph-back.ios-button,
 html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button,
+html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-shell,
+html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button,
 html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button,
+html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-shell,
+html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button,
 html.theme-transitioning .ios-mobile-nav .hg-glass,
 html.theme-transitioning .ios-mobile-shrunk-orb.ios-button,
-html.theme-transitioning .ios-mobile-search-orb.ios-button {
+html.theme-transitioning .ios-mobile-search-shell,
+html.theme-transitioning .ios-mobile-morph-back.ios-button {
   -webkit-backdrop-filter:none;
   backdrop-filter:none;
 }
 .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-dragging=true],
 .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-swiping=true],
 .ios-mobile-nav[data-swiping=true] .ios-mobile-shrunk-orb.ios-button,
-.ios-mobile-nav[data-swiping=true] .ios-mobile-search-orb.ios-button,
+.ios-mobile-nav[data-swiping=true] .ios-mobile-search-shell,
+.ios-mobile-nav[data-swiping=true] .ios-mobile-morph-back.ios-button,
 [data-tab-transitioning="true"] ~ .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
 .ios-layer-reveal ~ .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
 [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-[data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button,
+[data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-shell,
+[data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button,
 .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-.ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button {
+.ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-shell,
+.ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button {
   background:rgb(18 22 33 / .80);
 }
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-dragging=true],
 html.theme-light .ios-mobile-nav:not([data-over-video=true]) .hg-glass[data-swiping=true],
 html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-shrunk-orb.ios-button,
-html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-search-orb.ios-button,
+html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-search-shell,
+html.theme-light .ios-mobile-nav[data-swiping=true] .ios-mobile-morph-back.ios-button,
 html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
 html.theme-light .ios-layer-reveal ~ .ios-mobile-nav:not([data-over-video=true]) .hg-glass,
 html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button,
+html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-search-shell,
+html.theme-light [data-tab-transitioning="true"] ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button,
 html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-shrunk-orb.ios-button,
-html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-button {
+html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-shell,
+html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-morph-back.ios-button {
   background:rgb(255 255 255 / .86);
 }
-.ios-mobile-nav[data-over-video=true] .hg-glass {
+.ios-mobile-nav[data-over-video=true] .hg-glass,
+.ios-mobile-nav[data-over-video=true] .ios-mobile-search-shell,
+.ios-mobile-nav[data-over-video=true] .ios-mobile-morph-back.ios-button {
   background:linear-gradient(180deg,rgb(24 28 40 / .64),rgb(12 15 22 / .72));
   border-color:rgb(240 246 255 / .24);
   box-shadow:0 14px 36px rgb(0 0 0 / .48),inset 0 1px .5px rgb(255 255 255 / .36),inset 0 -1px .5px rgb(255 255 255 / .10);
@@ -1428,6 +1623,13 @@ html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-
     padding:6px calc(14px + var(--sar,0px)) max(var(--native-sab,0px),env(safe-area-inset-bottom,0px),6px) calc(14px + var(--sal,0px));
   }
   .ios-mobile-nav .hg-glass { height:48px; }
+  .ios-mobile-dock-track { height:48px; }
+  html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"] .hg-glass { width:calc(100% - 58px); height:48px; }
+  .ios-mobile-search-shell { width:48px; height:48px; }
+  html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-shrunk="true"] .ios-mobile-search-shell { transform:translate3d(0,-50%,0) scale(.9167); }
+  html:not([data-ios-duo-bar-edge]) .ios-mobile-nav[data-split-search="true"][data-search-morph="true"] .ios-mobile-search-shell { width:calc(100% - 58px); height:48px; }
+  .ios-mobile-morph-back.ios-button { width:48px; height:48px; min-width:48px !important; min-inline-size:48px !important; min-block-size:48px !important; margin-top:-24px; }
+  .ios-mobile-dock-track > .ios-mobile-shrunk-orb.ios-button { width:44px; height:44px; min-width:44px !important; min-inline-size:44px !important; min-block-size:44px !important; margin-top:-22px; }
   .ios-mobile-nav .hg-drop { top:4px; bottom:4px; }
   .ios-mobile-nav .ios-mobile-nav-item { flex-direction:row; gap:6px; font-size:11px; }
   .ios-mobile-nav .ios-mobile-nav-item svg { width:18px; height:18px; }
@@ -1453,22 +1655,26 @@ html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-
   }
   .ios-poster-badge,.ios-poster-flag,.ios-score-badge,.ios-poster-play { background:#11141b; -webkit-backdrop-filter:none; backdrop-filter:none; }
   .ios-poster-badge.is-update,.ios-poster-flag.is-update { background:#0369a1; }
-  .ios-mobile-nav .hg-glass,.ios-mobile-shrunk-orb.ios-button,.ios-mobile-search-orb.ios-button,.ios-source-pill.ios-button,.ios-profile-action-capsule { background:var(--ios-glass-solid)!important; -webkit-backdrop-filter:none!important; backdrop-filter:none!important; }
-  .ios-mobile-nav .hg-glass::before,.ios-mobile-shrunk-orb.ios-button::before,.ios-mobile-search-orb.ios-button::before { display:none; }
+  .ios-mobile-nav .hg-glass,.ios-mobile-shrunk-orb.ios-button,.ios-mobile-search-shell,.ios-mobile-morph-back.ios-button,.ios-source-pill.ios-button,.ios-profile-action-capsule { background:var(--ios-glass-solid)!important; -webkit-backdrop-filter:none!important; backdrop-filter:none!important; }
+  .ios-mobile-nav .hg-glass::before,.ios-mobile-shrunk-orb.ios-button::before,.ios-mobile-search-shell::before,.ios-mobile-morph-back.ios-button::before { display:none; }
   .ios-mobile-nav[data-over-video=true] { --motion-ink:#f4f6fa; --motion-on-ink:#0c0e12; --p-mut:#a9b2c3; }
   .ios-mobile-nav .ios-nav-glow,.ios-toast-host>div::before { display:none; }
   .ios-mobile-nav .hg-drop>.ios-liquid-fill { background:var(--motion-ink)!important; border-color:transparent!important; box-shadow:none!important; }
   .ios-mobile-nav .ios-mobile-nav-item { color:var(--p-mut)!important; text-shadow:none; }
   .ios-mobile-nav .ios-mobile-nav-item[aria-current=page],
   .ios-mobile-nav .ios-mobile-nav-item[data-preview=true] { color:var(--motion-on-ink)!important; text-shadow:none; }
+  .ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item,
+  .ios-mobile-morph-back.ios-button,
+  .ios-mobile-search-morph-input.ios-input { color:var(--p-on)!important; }
+  .ios-mobile-nav[data-search-morph="true"] .ios-mobile-search-shell > .ios-mobile-search-orb.ios-mobile-nav-item { color:var(--p-primary)!important; }
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-  .ios-mobile-nav .hg-glass,.ios-mobile-shrunk-orb.ios-button,.ios-mobile-search-orb.ios-button,.ios-source-pill.ios-button,.ios-profile-action-capsule,.ios-dialog { background:var(--ios-glass-solid); }
+  .ios-mobile-nav .hg-glass,.ios-mobile-shrunk-orb.ios-button,.ios-mobile-search-shell,.ios-mobile-morph-back.ios-button,.ios-source-pill.ios-button,.ios-profile-action-capsule,.ios-dialog { background:var(--ios-glass-solid); }
   .ios-toast-host>div,
   .ios-setting-group,.ios-account-card,.ios-rank-row,.ios-surface { background:var(--p-s1); }
 }
 @media(prefers-reduced-motion:reduce) {
-  .ios-mobile-nav .hg-glass,.ios-mobile-shrunk-orb.ios-button,.ios-mobile-search-orb.ios-button { transition:none!important; }
+  .ios-mobile-nav,.ios-mobile-nav .hg-glass,.ios-mobile-shrunk-orb.ios-button,.ios-mobile-search-shell,.ios-mobile-morph-back.ios-button { transition:none!important; }
   .ios-mobile-nav .hg-drop>.ios-liquid-fill::after,.ios-mobile-nav .ios-mobile-nav-item[aria-current=page] { animation:none!important; }
   .ios-mobile-nav .ios-nav-glow { display:none!important; }
   .ios-mobile-nav .hg-drop.is-dragging>.ios-liquid-fill { transform:none!important; }
@@ -1486,6 +1692,7 @@ html.theme-light .ios-layer-reveal ~ .ios-mobile-nav .ios-mobile-search-orb.ios-
   .ios-switch[data-state=on] .ios-switch-thumb,
   html.theme-light .ios-switch[data-state=on] .ios-switch-thumb { background:Canvas; color:ButtonText; border:1px solid ButtonText; box-shadow:none; }
   .ios-mobile-nav .hg-drop>.ios-liquid-fill,.ios-segmented-indicator,.ios-cross-progress-fill { background:Highlight!important; }
+  .ios-mobile-search-shell,.ios-mobile-morph-back.ios-button,.ios-mobile-shrunk-orb.ios-button { background:Canvas!important; border:1px solid ButtonText!important; color:ButtonText!important; }
   .ios-mobile-nav .ios-mobile-nav-item[aria-current=page],.ios-mobile-nav[data-over-video=true] .ios-mobile-nav-item[aria-current=page],.ios-segmented-items>[aria-pressed=true],.ios-settings-rail-item.ios-button[aria-current=location],.ios-settings-rail-item.ios-button[aria-current=page],.ios-settings-rail-item.ios-button[aria-selected=true],.ios-cross-view-btn.ios-button[aria-pressed=true],.ios-scope-sheet-item.is-selected.ios-button { background:Highlight; color:HighlightText!important; }
   .category-hero-channel { border:1px solid ButtonText; }
 }
@@ -2065,7 +2272,8 @@ html.theme-light :is([data-tab-enter],.ios-tab-pane-exiting,.ios-tab-pane-swipin
   .category-hero-dot-pill,
   .ios-mobile-nav .hg-glass,
   .ios-mobile-shrunk-orb.ios-button,
-  .ios-mobile-search-orb.ios-button { transition:none!important; }
+  .ios-mobile-search-shell,
+  .ios-mobile-morph-back.ios-button { transition:none!important; }
   .category-hero-card[data-hero-pos="0"]:hover { transform:translate(-50%,-50%) scale(1) rotate(0deg); }
   .ios-overlay.is-closing .ios-dialog { scale:1; translate:0 0; }
 }

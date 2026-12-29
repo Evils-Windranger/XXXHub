@@ -1463,6 +1463,7 @@
     "lan.verifyCode": "核对码",
     "lan.verifyCodeHint": "请确认对方屏幕显示相同数字",
     "lan.waitingConfirmation": "等待对方确认",
+    "nav.backToTab": "返回{0}",
     "nav.categories": "分类",
     "nav.home": "首页",
     "nav.profile": "我的",
