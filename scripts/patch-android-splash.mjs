@@ -2156,9 +2156,18 @@ if (existsSync(gradlePath)) {
   const gradleRaw = readFileSync(gradlePath, "utf8");
   let gradleNext = gradleRaw;
   const media3 = 'implementation("androidx.media3:media3-exoplayer:1.6.1") { version { strictly("1.6.1") } }';
+  const media3Hls = 'implementation("androidx.media3:media3-exoplayer-hls:1.6.1") { version { strictly("1.6.1") } }';
+  const missingMedia3 = [];
   if (!gradleNext.includes(media3)) {
     if (gradleNext.includes("androidx.media3:media3-exoplayer:")) fail(gradlePath, "已有不同的 Media3 依赖");
-    gradleNext = gradleNext.trimEnd() + `\n\ndependencies {\n    ${media3}\n}\n`;
+    missingMedia3.push(media3);
+  }
+  if (!gradleNext.includes(media3Hls)) {
+    if (gradleNext.includes("androidx.media3:media3-exoplayer-hls:")) fail(gradlePath, "已有不同的 Media3 HLS 依赖");
+    missingMedia3.push(media3Hls);
+  }
+  if (missingMedia3.length > 0) {
+    gradleNext = gradleNext.trimEnd() + `\n\ndependencies {\n    ${missingMedia3.join("\n    ")}\n}\n`;
   }
   // Migrate deprecated defaultConfig.resourceConfigurations from earlier patched projects.
   gradleNext = gradleNext.replace(/\n[ \t]*resourceConfigurations\s*\+=\s*listOf\([^\n]*\)/g, "");

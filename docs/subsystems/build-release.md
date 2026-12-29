@@ -260,4 +260,4 @@ FFmpeg/Chromium，iOS 打包校验通过 `release.yml`（`platforms=ios`，`tag`
 
 ## 直放组件
 
-Android 标准版和 TV 版在生成工程时由 `scripts/patch-android-splash.mjs` 写入 Media3 播放依赖与桥接源码。验收须分别检查两个 APK 的 Kotlin 编译、启动、原生画面和回退，前端构建不能代替 APK 验收。桌面不下载、不捆绑 libmpv；按 `src-tauri/src/native_player/mpv/ffi.rs` 的固定位置加载受信的 libmpv 2 动态库，缺库或初始化失败使用原网页播放器。
+Android 标准版和 TV 版在生成工程时由 `scripts/patch-android-splash.mjs` 写入严格锁版的 Apache-2.0 Media3 依赖（`media3-exoplayer:1.6.1` 与 `media3-exoplayer-hls:1.6.1`）及桥接源码。验收须分别检查两个 APK 的 Kotlin 编译、启动、原生画面和回退，前端构建不能代替 APK 验收。桌面构建不向仓库提交二进制库，也不拉取 GPL 构建；运行期由 `src-tauri/src/native_player/mpv/ffi.rs` 按固定顺序加载应用自身安装包内受控 LGPLv2.1+ 动态库目录（Windows `<exe_dir>/[lib/|resources/lib/]libmpv-2.dll`、macOS `Contents/Frameworks/libmpv.2.dylib` 或 `Contents/Resources/lib/libmpv.2.dylib`、Linux `<exe_dir>/lib/libmpv.so.2` 或 `../lib/hghubx/libmpv.so.2`）以及系统受保护安装路径（Linux deb/rpm 通过 `recommends` 推荐 `libmpv2 | libmpv1` / `mpv-libs`），缺库或初始化失败自动回退网页播放器。如后续随发行包分发 `libmpv 2`，必须使用禁用 `--enable-gpl` 的 LGPLv2.1+ 动态链接构建以兼容仓库的 `PolyForm Noncommercial 1.0.0` 协议。

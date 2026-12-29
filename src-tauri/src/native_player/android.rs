@@ -24,6 +24,10 @@ pub extern "system" fn Java_com_hghubx_media_NativePlayerBridge_register(
     }
 }
 
+pub(super) fn available() -> bool {
+    BRIDGE.get().is_some()
+}
+
 pub(super) fn dispatch(
     session: &str,
     action: &str,
@@ -33,7 +37,8 @@ pub(super) fn dispatch(
     let source = match action {
         // The parent constructs this using the current process capability, never IPC input.
         "open" => url.ok_or(())?,
-        "tracks" | "audio" | "subtitle" | "play" | "pause" | "seek" | "volume" | "fit" | "rate" | "status" | "close" => "",
+        "tracks" | "audio" | "subtitle" | "play" | "pause" | "seek" | "volume" | "fit" | "rate"
+        | "status" | "stats" | "hwdec" | "close" => "",
         _ => return Err(()),
     };
     request(session, action, source, [value, 0.0, 0.0, 0.0])

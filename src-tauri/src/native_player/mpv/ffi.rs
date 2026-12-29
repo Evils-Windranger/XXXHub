@@ -1,5 +1,6 @@
 //! 只声明实际使用的 libmpv 2 C ABI；不链接、下载或分发二进制。
-//! 动态加载不代表获得再分发许可，打包前须另审所选构建及其依赖。
+//! 优先加载应用自身安装包内的 LGPL 动态库目录，再回退到受保护的系统安装路径。
+//! 动态加载不代表获得再分发许可，打包前须另审所选构建及其依赖（仅限 LGPLv2.1+）。
 
 use super::stream::StreamInfo;
 use libloading::Library;
@@ -54,6 +55,10 @@ pub(super) fn api() -> Result<&'static Api, ()> {
     API.get_or_init(|| load().and_then(bind)).as_ref().ok_or(())
 }
 
+pub(super) fn available() -> bool {
+    api().is_ok()
+}
+
 fn bind(lib: Library) -> Option<Api> {
     // SAFETY: 只接受固定路径、版本化库名。先核对 client.h 的 unsigned long
     // 主版本，再按 client.h、stream_cb.h、render.h 的符号和参数类型绑定。
@@ -88,9 +93,62 @@ fn bind(lib: Library) -> Option<Api> {
 }
 
 #[cfg(unix)]
+fn load_bundled_unix() -> Option<Library> {
+    use std::os::unix::fs::MetadataExt;
+    use std::path::PathBuf;
+
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let exe_dir = exe.parent()?;
+
+    #[cfg(target_os = "macos")]
+    let (bundle_root, candidates): (PathBuf, Vec<PathBuf>) = {
+        let contents = exe_dir.parent().unwrap_or(exe_dir).to_path_buf();
+        (
+            contents.clone(),
+            vec![
+                contents.join("Frameworks/libmpv.2.dylib"),
+                contents.join("Resources/lib/libmpv.2.dylib"),
+                exe_dir.join("libmpv.2.dylib"),
+            ],
+        )
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (bundle_root, candidates): (PathBuf, Vec<PathBuf>) = {
+        let parent_root = exe_dir.parent().unwrap_or(exe_dir).to_path_buf();
+        (
+            parent_root.clone(),
+            vec![
+                exe_dir.join("lib/libmpv.so.2"),
+                exe_dir.join("libmpv.so.2"),
+                parent_root.join("lib/hghubx/libmpv.so.2"),
+            ],
+        )
+    };
+
+    candidates.into_iter().find_map(|candidate| {
+        let real = candidate.canonicalize().ok()?;
+        if !real.is_file()
+            || !real.starts_with(&bundle_root)
+            || !real
+                .ancestors()
+                .take_while(|p| p.starts_with(&bundle_root))
+                .all(|p| p.metadata().is_ok_and(|m| m.mode() & 0o002 == 0))
+        {
+            return None;
+        }
+        // SAFETY: 仅加载已规范化且位于应用安装目录内的不可全局写入动态库。
+        unsafe { Library::new(real).ok() }
+    })
+}
+
+#[cfg(unix)]
 fn load() -> Option<Library> {
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
+
+    if let Some(lib) = load_bundled_unix() {
+        return Some(lib);
+    }
 
     #[cfg(target_os = "macos")]
     let candidates = [
@@ -128,34 +186,55 @@ fn load() -> Option<Library> {
 }
 
 #[cfg(windows)]
-fn load() -> Option<Library> {
+fn load_windows_path(path: &std::path::Path) -> Option<Library> {
     use std::os::windows::fs::MetadataExt;
+    if !path.is_file()
+        || !path.is_absolute()
+        || path.to_string_lossy().starts_with(r"\\")
+        || path.ancestors().any(|p| {
+            !p.symlink_metadata()
+                .is_ok_and(|m| m.file_attributes() & 0x400 == 0)
+        })
+    {
+        return None;
+    }
+    // SAFETY: 仅受控安装路径；依赖限 DLL_LOAD_DIR 和 SYSTEM32。
+    unsafe {
+        libloading::os::windows::Library::load_with_flags(path, 0x100 | 0x800)
+            .ok()
+            .map(Library::from)
+    }
+}
+
+#[cfg(windows)]
+fn load() -> Option<Library> {
     use std::path::PathBuf;
     use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+    {
+        for rel in [
+            "libmpv-2.dll",
+            "mpv-2.dll",
+            r"lib\libmpv-2.dll",
+            r"lib\mpv-2.dll",
+            r"resources\lib\libmpv-2.dll",
+            r"resources\lib\mpv-2.dll",
+        ] {
+            if let Some(lib) = load_windows_path(&exe_dir.join(rel)) {
+                return Some(lib);
+            }
+        }
+    }
 
     let key = RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey(r"SOFTWARE\Microsoft\Windows\CurrentVersion")
         .ok()?;
     let root: String = key.get_value("ProgramFilesDir").ok()?;
     let dir = PathBuf::from(root).join("mpv");
-    if !dir.is_absolute() || dir.to_string_lossy().starts_with(r"\\") {
-        return None;
-    }
-    ["libmpv-2.dll", "mpv-2.dll"].iter().find_map(|name| {
-        let path = dir.join(name);
-        if !path.is_file()
-            || path.ancestors().any(|p| {
-                !p.symlink_metadata()
-                    .is_ok_and(|m| m.file_attributes() & 0x400 == 0)
-            })
-        {
-            return None;
-        }
-        // SAFETY: 仅机器级安装路径；依赖限 DLL_LOAD_DIR 和 SYSTEM32。
-        unsafe {
-            libloading::os::windows::Library::load_with_flags(&path, 0x100 | 0x800)
-                .ok()
-                .map(Library::from)
-        }
-    })
+    ["libmpv-2.dll", "mpv-2.dll"]
+        .iter()
+        .find_map(|name| load_windows_path(&dir.join(name)))
 }

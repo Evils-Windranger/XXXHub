@@ -42,6 +42,7 @@ import {
 import TvErrorBoundary from "./TvErrorBoundary";
 import { usePendingDeepLink } from "../shared/lib/deepLink";
 import { notifySourceChanged } from "../shared/lib/sourceEvents";
+import { probeNativeCapabilities } from "../features/playback/native/engine";
 import {
   buildDemoOfflinePackageJson,
   DEMO_OFFLINE_SOURCE_ID,
@@ -195,6 +196,7 @@ function PlayerRoute({
 
 export default function TvApp(){
   useLocale();
+  useEffect(() => { void probeNativeCapabilities(); }, []);
   const tv=useTvSource(),actions=useTvActions(),prefs=useContentPreferences(),playback=usePlaybackPreferences(),hasUpdate=useTvHasUpdate();
   const sourceOrganization=useSourceOrganization();
   const [tab,setTab]=useState<Tab>("home"),[visited,setVisited]=useState<Tab[]>(["home"]),[stack,setStack]=useState<Route[]>([]);

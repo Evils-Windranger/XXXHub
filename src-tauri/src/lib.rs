@@ -1024,6 +1024,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             api::platform::app_boot,
             media_http_origin,
+            native_player::native_player_capabilities,
             native_player::native_player_command,
             native_player::native_player_frame,
             media_flv::media_flv_open,

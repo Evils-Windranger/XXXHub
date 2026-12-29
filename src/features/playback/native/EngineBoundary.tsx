@@ -1,9 +1,15 @@
-import { forwardRef, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState,
+import { forwardRef, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type ForwardRefExoticComponent, type RefAttributes } from "react";
 import { tr } from "../../../shared/i18n";
 import { PageCoveredContext } from "../../../shared/model/pageVisibility";
 import type { VideoHandle, VideoSurfaceProps } from "../VideoSurface";
-import { directRoute, preference, watchFrames } from "./engine";
+import {
+  getNativeEngineSnapshot,
+  nativeRoute,
+  shouldStartNative,
+  subscribeNativeEngine,
+  watchFrames,
+} from "./engine";
 import NativeSurface from "./NativeSurface";
 
 type Transition = { native: boolean; returned: boolean; time: number; wanted: boolean };
@@ -13,14 +19,33 @@ export function withNativeEngine(WebSurface: ForwardRefExoticComponent<VideoSurf
   return forwardRef<VideoHandle, VideoSurfaceProps>(function EngineBoundary(props, forwarded) {
     const covered = useContext(PageCoveredContext);
     const eligible = !covered && props.active !== false;
-    const route = useMemo(() => directRoute(props.src, props.preferDirect, props.preferFlv),
-      [props.src, props.preferDirect, props.preferFlv]);
-    const scope = useMemo<Scope>(() => ({ route, stream: props.streamKey, measurement: props.measurementKey }),
-      [route, props.streamKey, props.measurementKey]);
-    const mode = useMemo(() => route ? preference() : "web", [scope, route, eligible]);
+    const engineSnap = useSyncExternalStore(
+      subscribeNativeEngine,
+      getNativeEngineSnapshot,
+      getNativeEngineSnapshot,
+    );
+    const resolved = useMemo(
+      () => nativeRoute(props.src, props.preferDirect, props.preferFlv),
+      [props.src, props.preferDirect, props.preferFlv],
+    );
+    const route = resolved?.route ?? "";
+    const protocol = resolved?.protocol ?? "direct";
+    const scope = useMemo<Scope>(
+      () => ({ route, stream: props.streamKey, measurement: props.measurementKey }),
+      [route, props.streamKey, props.measurementKey],
+    );
+    const hasWebOnlyEffects = Boolean(props.pictureEnhancement?.enabled || props.ambientGlow || props.srTestOptions);
+    const preferNative = !!resolved && shouldStartNative(
+      engineSnap.preference,
+      engineSnap.capabilities,
+      protocol,
+      hasWebOnlyEffects,
+    );
+    const canAttemptNative = !!resolved && engineSnap.preference !== "web" &&
+      (engineSnap.capabilities.available ? engineSnap.capabilities.protocols.includes(protocol) : engineSnap.preference === "native");
     const [attempt, setAttempt] = useState<{ scope: Scope; state: Transition } | null>(null);
     const current = attempt?.scope === scope ? attempt.state : null;
-    const resume = useRef<{scope: Scope; time: number; wanted: boolean} | null>(null);
+    const resume = useRef<{ scope: Scope; time: number; wanted: boolean } | null>(null);
     const saved = resume.current?.scope === scope ? resume.current : null;
     const handle = useRef<VideoHandle | null>(null);
     const bind = useCallback((api: VideoHandle | null) => {
@@ -30,8 +55,8 @@ export function withNativeEngine(WebSurface: ForwardRefExoticComponent<VideoSurf
     }, [forwarded]);
     const latest = useRef(props);
     latest.current = props;
-    const useNative = !!route && mode !== "web" && (current?.native ?? (mode === "native"));
-    const recover = eligible && !useNative && !!route && mode !== "web" && !current?.returned;
+    const useNative = canAttemptNative && (current?.native ?? preferNative);
+    const recover = eligible && !useNative && canAttemptNative && !current?.returned;
     const requested = useRef<Scope | null>(null);
     useLayoutEffect(() => {
       requested.current = null;
@@ -44,8 +69,12 @@ export function withNativeEngine(WebSurface: ForwardRefExoticComponent<VideoSurf
       if (!recover || !player || !video || !player.isActive() || document.hidden) return false;
       if (requested.current === scope) return true;
       requested.current = scope;
-      const state = { native: true, returned: false, time: video.currentTime || latest.current.initialStartTime || 0,
-        wanted: player.isPlayWanted() };
+      const state = {
+        native: true,
+        returned: false,
+        time: video.currentTime || latest.current.initialStartTime || 0,
+        wanted: player.isPlayWanted(),
+      };
       setAttempt({ scope, state });
       return true;
     }, [recover, scope]);
@@ -66,7 +95,7 @@ export function withNativeEngine(WebSurface: ForwardRefExoticComponent<VideoSurf
     }, [switchToNative]);
     if (useNative && eligible) {
       return <NativeSurface ref={bind} {...props} route={route}
-        remember={(time, wanted) => { resume.current = {scope, time, wanted}; }}
+        remember={(time, wanted) => { resume.current = { scope, time, wanted }; }}
         startAt={saved?.time ?? current?.time ?? props.initialStartTime ?? 0}
         wanted={saved?.wanted ?? current?.wanted ?? props.autoPlay !== false}
         fallback={(time, wanted) => setAttempt({ scope, state: { native: false, returned: true, time, wanted } })} />;

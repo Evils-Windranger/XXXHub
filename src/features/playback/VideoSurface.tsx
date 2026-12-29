@@ -573,10 +573,14 @@ function mapHlsLevels(hls: Hls): HlsQualityLevel[] {
 }
 
 import { readWebTracks, selectWebTrack, type TrackList, type TrackKind } from "./native/tracks";
+import { decoderMode, type DecoderMode, type PlaybackStats } from "./native/engine";
+import { PlaybackStatsOverlay } from "./native/PlaybackStatsOverlay";
 
 export type VideoHandle = {
   tracks?: () => Promise<TrackList>;
   selectTrack?: (kind: TrackKind, id: number) => Promise<void>;
+  stats?: () => Promise<PlaybackStats | null>;
+  setDecoderMode?: (mode: DecoderMode) => Promise<void>;
   el: () => HTMLVideoElement | null;
   play: (source?: string, automatic?: boolean) => void;
   retry: () => void;
@@ -1358,6 +1362,31 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
     reportSize(videoRef.current);
   }, [measurementKey, src, active]);
 
+  const readWebStats = useCallback(async (): Promise<PlaybackStats | null> => {
+    const v = videoRef.current;
+    if (!v) return null;
+    const quality = v.getVideoPlaybackQuality?.();
+    const protocol = flvRef.current ? "flv" : hlsRef.current ? "hls" : "direct";
+    const hlsLevelObj = hlsRef.current && hlsRef.current.currentLevel >= 0
+      ? hlsRef.current.levels?.[hlsRef.current.currentLevel]
+      : undefined;
+    return {
+      engine: "web",
+      decoderMode: decoderMode(),
+      hardware: null,
+      decoder: "WebView",
+      videoCodec: hlsLevelObj?.videoCodec ?? "",
+      audioCodec: hlsLevelObj?.audioCodec ?? "",
+      width: v.videoWidth || 0,
+      height: v.videoHeight || 0,
+      fps: 0,
+      droppedFrames: quality?.droppedVideoFrames ?? 0,
+      bufferedSecs: Math.round(getBufferedAheadSeconds(v) * 10) / 10,
+      colorSpace: "",
+      protocol,
+    };
+  }, []);
+
   useImperativeHandle(ref, () => ({
     el: () => videoRef.current,
     play: (source = "handle", automatic = false) => {
@@ -1447,9 +1476,10 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
     },
     tracks: () => readWebTracks(videoRef.current),
     selectTrack: (kind, id) => selectWebTrack(videoRef.current, kind, id),
+    stats: readWebStats,
     isActive: () => activity.isActive(),
     isPlayWanted: () => activity.isPlayWanted(),
-  }), [clearPauseStopTimers, syncGapController, syncStreamController]);
+  }), [clearPauseStopTimers, readWebStats, syncGapController, syncStreamController]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -2253,6 +2283,9 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
       />
       {danmaku && !suspended && (
         <DanmakuCanvas videoRef={videoRef} active={active} {...danmaku} />
+      )}
+      {!suspended && (
+        <PlaybackStatsOverlay active={active} readStats={readWebStats} />
       )}
       {outroPortalHost && outroCountdown !== null && outroCountdown > 0 && createPortal(
         <div

@@ -15,25 +15,29 @@ import java.net.Socket
 
 // Private wire contract with ios_media_http.rs. No Android-wide cleartext
 // exception, URL handlers, ambient cookies, proxy selection or redirect handling.
-// Media3 only ever sees this constant, including in diagnostics and exceptions.
+// Media3 only ever sees opaque 127.0.0.1 capability URIs bound to the active session.
 @UnstableApi
 internal class NativeSegment(private val session: String, private val source: String) : DataSource.Factory {
   companion object {
-    val mediaUri: Uri = Uri.parse("hgmedia:segment")
-    private val route = Regex("""http://127\.0\.0\.1:([1-9][0-9]{0,4})(/[0-9a-f]{64}/seg\?native=([0-9a-f]{32}))""")
+    private val rootRoute =
+      Regex("""http://127\.0\.0\.1:([1-9][0-9]{0,4})/([0-9a-f]{64})/(seg|hls|flv)\?native=([0-9a-f]{32})""")
+    private val childToken = Regex("""^[0-9]{1,18}$""")
   }
 
-  private val port: Int
-  private val target: String
+  val port: Int
+  val cap: String
+  val kind: String // "seg" | "hls" | "flv"
+  val mediaUri: Uri = Uri.parse(source)
   private var closed = false
   private val sockets = mutableSetOf<Socket>()
 
   init {
-    val match = requireNotNull(route.matchEntire(source))
-    require(match.groupValues[3] == session)
+    val match = requireNotNull(rootRoute.matchEntire(source))
+    require(match.groupValues[4] == session)
     port = match.groupValues[1].toInt()
     require(port in 1..65535)
-    target = match.groupValues[2]
+    cap = match.groupValues[2]
+    kind = match.groupValues[3]
   }
 
   // Each player owns its socket set. Late reads from a released loader must
@@ -41,6 +45,32 @@ internal class NativeSegment(private val session: String, private val source: St
   fun newAttempt() = NativeSegment(session, source)
 
   override fun createDataSource(): DataSource = SegmentReader(this)
+
+  /** Validate that a requested URI stays strictly within this session's loopback lease. */
+  fun resolveTarget(uri: Uri): Pair<String, String> {
+    if (uri.scheme != "http" || uri.host != "127.0.0.1" || uri.port != port) {
+      throw IOException("forbidden host")
+    }
+    val path = uri.encodedPath ?: throw IOException("missing path")
+    val prefix = "/$cap/"
+    if (!path.startsWith(prefix)) throw IOException("invalid cap")
+    val routeKind = path.removePrefix(prefix)
+    val query = uri.encodedQuery ?: throw IOException("missing query")
+    if (query == "native=$session") {
+      if (routeKind != kind) throw IOException("root kind mismatch")
+      return routeKind to "$path?$query"
+    }
+    if (kind == "hls" && (routeKind == "hls" || routeKind == "seg")) {
+      val childPrefix = "native=$session&r="
+      if (query.startsWith(childPrefix)) {
+        val token = query.removePrefix(childPrefix)
+        if (childToken.matches(token)) {
+          return routeKind to "$path?$query"
+        }
+      }
+    }
+    throw IOException("forbidden lease uri")
+  }
 
   @Synchronized
   fun acquire(): Socket {
@@ -61,12 +91,13 @@ internal class NativeSegment(private val session: String, private val source: St
     sockets.clear()
   }
 
-  fun connect(socket: Socket, position: Long): BufferedInputStream {
+  fun connect(socket: Socket, target: String, rangeHeader: String?): BufferedInputStream {
     val loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     socket.soTimeout = 30000
     socket.connect(InetSocketAddress(loopback, port), 3000)
+    val rangeLine = if (rangeHeader != null) "Range: $rangeHeader\r\n" else ""
     val request = "GET $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n" +
-      "Range: bytes=$position-\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
+      "${rangeLine}Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
     socket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
     return BufferedInputStream(socket.getInputStream(), 32768)
   }
@@ -76,66 +107,112 @@ internal class NativeSegment(private val session: String, private val source: St
 private class SegmentReader(private val segment: NativeSegment) : BaseDataSource(true) {
   private var socket: Socket? = null
   private var input: BufferedInputStream? = null
+  private var activeUri: Uri? = null
+  private var routeKind: String = ""
+  private var target: String = ""
   private var started = false
   private var position = 0L
+  private var requestedLimit = -1L
+  private var bytesRead = 0L
   private var total = -1L
   private var end = -1L
 
-  override fun getUri(): Uri? = if (started) NativeSegment.mediaUri else null
+  override fun getUri(): Uri? = if (started) activeUri else null
 
   override fun open(dataSpec: DataSpec): Long {
-    if (dataSpec.uri != NativeSegment.mediaUri || dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET ||
-        dataSpec.length != C.LENGTH_UNSET.toLong() || dataSpec.httpBody != null) throw IOException()
+    if (dataSpec.httpMethod != DataSpec.HTTP_METHOD_GET || dataSpec.position < 0) {
+      throw IOException()
+    }
+    val (resolvedKind, resolvedTarget) = segment.resolveTarget(dataSpec.uri)
+    if ((resolvedKind == "hls" || resolvedKind == "flv") && dataSpec.position != 0L) {
+      throw IOException()
+    }
     transferInitializing(dataSpec)
+    activeUri = dataSpec.uri
+    routeKind = resolvedKind
+    target = resolvedTarget
     position = dataSpec.position
+    requestedLimit = if (dataSpec.length != C.LENGTH_UNSET.toLong() && dataSpec.length >= 0) {
+      dataSpec.length
+    } else {
+      -1L
+    }
+    bytesRead = 0L
     total = -1L
+    end = -1L
     openWindow()
     started = true
     transferStarted(dataSpec)
-    return if (total < 0) C.LENGTH_UNSET.toLong() else total - position
+    if (requestedLimit >= 0L) {
+      return if (total >= 0L) minOf(requestedLimit, (total - position).coerceAtLeast(0L)) else requestedLimit
+    }
+    return if (total >= 0L) (total - position).coerceAtLeast(0L) else C.LENGTH_UNSET.toLong()
   }
 
-  // A cache hit can cover just the beginning of an open-ended Range.
-  // Report the resource length, not the length of that first response.
   private fun openWindow() {
     disconnect()
+    val s = segment.acquire()
+    socket = s
     try {
-      val next = segment.acquire()
-      socket = next
-      val stream = segment.connect(next, position)
-      val lines = readHeaders(stream)
-      val status = lines.first().split(' ').getOrNull(1)
-      val headers = HashMap<String, String>()
-      for (line in lines.drop(1)) {
-        val name = line.substringBefore(':').lowercase()
-        if (name !in setOf("content-length", "content-range", "transfer-encoding", "content-encoding")) continue
-        if (headers.put(name, line.substringAfter(':').trim()) != null) throw IOException()
+      val rangeHeader = if (routeKind == "seg") {
+        if (requestedLimit > 0L) {
+          val remain = (requestedLimit - bytesRead).coerceAtLeast(1L)
+          val last = position + remain - 1L
+          "bytes=$position-$last"
+        } else {
+          "bytes=$position-"
+        }
+      } else {
+        null
       }
-      if ("transfer-encoding" in headers || "content-encoding" in headers) throw IOException()
-      val length = headers["content-length"]?.let { it.toLongOrNull()?.takeIf { n -> n >= 0 } ?: throw IOException() }
-      val range = headers["content-range"]
+      val stream = segment.connect(s, target, rangeHeader)
+      val lines = readHeaders(stream)
+      val status = lines.firstOrNull()?.split(' ')?.getOrNull(1) ?: throw IOException()
+      var length: Long? = null
+      var range: String? = null
+      var chunked = false
+      for (i in 1 until lines.size) {
+        val colon = lines[i].indexOf(':')
+        if (colon <= 0) continue
+        val key = lines[i].substring(0, colon).trim().lowercase()
+        val value = lines[i].substring(colon + 1).trim()
+        when (key) {
+          "content-length" -> length = value.toLongOrNull() ?: throw IOException()
+          "content-range" -> range = value
+          "transfer-encoding" -> if (value.contains("chunked", ignoreCase = true)) chunked = true
+        }
+      }
+      if (chunked) throw IOException("unexpected chunked transfer")
       when (status) {
         "200" -> {
-          if (position != 0L || range != null) throw IOException()
-          total = length ?: -1L
-          end = total
+          if (position != 0L) throw IOException()
+          if (length != null && length >= 0L) {
+            total = length
+            end = length
+          } else {
+            total = -1L
+            end = -1L
+          }
         }
         "206" -> {
-          val parts = range?.removePrefix("bytes ")?.split('-', '/') ?: throw IOException()
-          if (!range.startsWith("bytes ") || parts.size != 3 || parts[0].toLongOrNull() != position) throw IOException()
-          val last = parts[1].toLongOrNull() ?: throw IOException()
-          val size = parts[2].toLongOrNull() ?: throw IOException()
-          if (last < position || last >= size || (total >= 0 && total != size)) throw IOException()
+          if (routeKind != "seg") throw IOException()
+          val m = Regex("""bytes (\d+)-(\d+)/(\d+)""").matchEntire(range ?: "") ?: throw IOException()
+          val first = m.groupValues[1].toLong()
+          val last = m.groupValues[2].toLong()
+          val size = m.groupValues[3].toLong()
+          if (first != position || last < first || last >= size || (total >= 0 && total != size)) {
+            throw IOException()
+          }
           end = last + 1
           if (length != null && length != end - position) throw IOException()
           total = size
         }
         "416" -> {
-          if (range != "bytes */$position" || total >= 0) throw IOException()
+          if (routeKind != "seg" || range != "bytes */$position" || total >= 0) throw IOException()
           total = position
           end = position
         }
-        else -> throw IOException()
+        else -> throw IOException("http $status")
       }
       input = stream
     } catch (e: IOException) {
@@ -159,15 +236,25 @@ private class SegmentReader(private val segment: NativeSegment) : BaseDataSource
 
   override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
     if (length == 0) return 0
-    if (position == total) return C.RESULT_END_OF_INPUT
-    if (position == end) openWindow()
-    val limit = if (end < 0) length else minOf(length.toLong(), end - position).toInt()
-    val count = input?.read(buffer, offset, limit) ?: throw IOException()
+    if (requestedLimit >= 0L && bytesRead >= requestedLimit) return C.RESULT_END_OF_INPUT
+    if (total >= 0L && position >= total) return C.RESULT_END_OF_INPUT
+    if (end >= 0L && position == end) {
+      if (routeKind != "seg") return C.RESULT_END_OF_INPUT
+      openWindow()
+    }
+    var limit = if (end < 0L) length.toLong() else minOf(length.toLong(), end - position)
+    if (requestedLimit >= 0L) {
+      limit = minOf(limit, requestedLimit - bytesRead)
+    }
+    val toRead = limit.toInt().coerceAtLeast(0)
+    if (toRead == 0) return C.RESULT_END_OF_INPUT
+    val count = input?.read(buffer, offset, toRead) ?: throw IOException()
     if (count < 0) {
-      if (end >= 0) throw IOException()
+      if (end >= 0L) throw IOException()
       return C.RESULT_END_OF_INPUT
     }
     position += count
+    bytesRead += count
     bytesTransferred(count)
     return count
   }

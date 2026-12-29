@@ -1,37 +1,152 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { tr } from "../../../shared/i18n";
 import { SourceSelect } from "../../../shared/ui/SourceSelect";
-import { STORAGE_KEYS } from "../../../shared/storage/storage";
-import { nativePlatform, preference, type Preference } from "./engine";
+import { Toggle } from "../../../shared/ui/ui";
+import {
+  getNativeEngineSnapshot,
+  nativePlatform,
+  setDecoderMode,
+  setPlaybackStatsEnabled,
+  setPreference,
+  subscribeNativeEngine,
+  type DecoderMode,
+  type Preference,
+} from "./engine";
 
 export function EngineChoice({ tv = false }: { tv?: boolean }) {
-  const [value, setValue] = useState(preference);
-  if (!nativePlatform || !("__TAURI_INTERNALS__" in window)) return null;
-  const label = tr("player.directEngine");
-  const options = [
+  const snap = useSyncExternalStore(
+    subscribeNativeEngine,
+    getNativeEngineSnapshot,
+    getNativeEngineSnapshot,
+  );
+  const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  const showNativeControls = nativePlatform && inTauri;
+
+  const engineLabel = tr("player.directEngine");
+  const engineOptions = [
     { value: "auto", label: tr("player.engineAuto") },
     { value: "native", label: tr("player.engineNative") },
     { value: "web", label: tr("player.engineWeb") },
   ] as const;
-  const choose = (next: string) => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.directPlayer, next);
-      setValue(next as Preference);
-    } catch { setValue(preference()); }
-  };
-  if (tv) return (
-    <div className="tv-pref-card tv-pref-toggle-row">
-      <h3>{label}</h3>
-      <div className="tv-options" role="radiogroup" aria-label={label} data-tv-region="direct-engine">
-        {options.map(option => <button key={option.value} role="radio" aria-checked={value === option.value}
-          data-tv-focus={`direct-engine-${option.value}`} onClick={() => choose(option.value)}>{option.label}</button>)}
-      </div>
-    </div>
-  );
+
+  const decoderLabel = tr("player.decoderMode");
+  const decoderOptions = [
+    { value: "auto", label: tr("player.decoderAuto") },
+    { value: "hw-copy", label: tr("player.decoderHwCopy") },
+    { value: "sw", label: tr("player.decoderSw") },
+  ] as const;
+
+  const statsLabel = tr("player.playbackStats");
+
+  const backendHint = snap.capabilities.available
+    ? tr(
+        "player.engineDetected",
+        snap.capabilities.backend === "mpv" ? "libmpv" : "Media3",
+      )
+    : snap.probed
+      ? tr("player.engineFallbackWeb")
+      : "";
+
+  if (tv) {
+    return (
+      <>
+        {showNativeControls && (
+          <>
+            <div className="tv-pref-card tv-pref-toggle-row">
+              <h3>{engineLabel}</h3>
+              <div className="tv-options" role="radiogroup" aria-label={engineLabel} data-tv-region="direct-engine">
+                {engineOptions.map(option => (
+                  <button
+                    key={option.value}
+                    role="radio"
+                    aria-checked={snap.preference === option.value}
+                    data-tv-focus={`direct-engine-${option.value}`}
+                    onClick={() => setPreference(option.value as Preference)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="tv-pref-card tv-pref-toggle-row">
+              <h3>{decoderLabel}</h3>
+              <div className="tv-options" role="radiogroup" aria-label={decoderLabel} data-tv-region="decoder-mode">
+                {decoderOptions.map(option => (
+                  <button
+                    key={option.value}
+                    role="radio"
+                    aria-checked={snap.decoderMode === option.value}
+                    data-tv-focus={`decoder-mode-${option.value}`}
+                    onClick={() => setDecoderMode(option.value as DecoderMode)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+        <div className="tv-pref-card tv-pref-toggle-row">
+          <h3>{statsLabel}</h3>
+          <div className="tv-options" role="radiogroup" aria-label={statsLabel} data-tv-region="playback-stats">
+            <button
+              role="radio"
+              aria-checked={!snap.statsOverlay}
+              data-tv-focus="playback-stats-off"
+              onClick={() => setPlaybackStatsEnabled(false)}
+            >
+              {tr("common.off")}
+            </button>
+            <button
+              role="radio"
+              aria-checked={snap.statsOverlay}
+              data-tv-focus="playback-stats-on"
+              onClick={() => setPlaybackStatsEnabled(true)}
+            >
+              {tr("common.on")}
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className="ios-settings-row">
-      <div className="flex-1 min-w-0 text-[14px] text-on">{label}</div>
-      <SourceSelect label={label} value={value} groups={[{ options }]} onChange={choose} />
-    </div>
+    <>
+      {showNativeControls && (
+        <>
+          <div className="ios-settings-row">
+            <div className="flex-1 min-w-0">
+              <div className="text-[14px] text-on">{engineLabel}</div>
+              {backendHint && <div className="text-[12px] text-mut">{backendHint}</div>}
+            </div>
+            <SourceSelect
+              label={engineLabel}
+              value={snap.preference}
+              groups={[{ options: engineOptions }]}
+              onChange={(next) => setPreference(next as Preference)}
+            />
+          </div>
+          <div className="ios-settings-row">
+            <div className="flex-1 min-w-0">
+              <div className="text-[14px] text-on">{decoderLabel}</div>
+              <div className="text-[12px] text-mut">{tr("player.decoderModeDesc")}</div>
+            </div>
+            <SourceSelect
+              label={decoderLabel}
+              value={snap.decoderMode}
+              groups={[{ options: decoderOptions }]}
+              onChange={(next) => setDecoderMode(next as DecoderMode)}
+            />
+          </div>
+        </>
+      )}
+      <div className="ios-settings-row">
+        <div className="flex-1 min-w-0">
+          <div className="text-[14px] text-on">{statsLabel}</div>
+        </div>
+        <Toggle desktop on={snap.statsOverlay} onChange={setPlaybackStatsEnabled} label={statsLabel} />
+      </div>
+    </>
   );
 }

@@ -250,4 +250,4 @@ pnpm test:playback --scenarios tv
 
 ## 直放偏好
 
-`hghubx_direct_player_v1` 保存 `auto`、`native` 或 `web`，缺失或非法时使用自动模式。
+`hghubx_direct_player_v1` 保存统一播放引擎策略（`auto`、`native` 或 `web`，缺失或非法时使用 `auto`）；`hghubx_decoder_mode_v1` 保存硬软解模式（`auto`、`hw-copy` 或 `sw`，默认 `auto`）；`hghubx_playback_stats_v1` 保存播放信息浮层开关（`"1"` 开启，其余关闭）。

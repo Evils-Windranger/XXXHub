@@ -27,6 +27,7 @@
           "gstreamer1.0-libav"
         ],
         "recommends": [
+          "libmpv2 | libmpv1",
           "mesa-va-drivers",
           "intel-media-va-driver | intel-media-va-driver-non-free"
         ]
@@ -41,6 +42,7 @@
           "gstreamer1-plugins-bad-free"
         ],
         "recommends": [
+          "mpv-libs",
           "gstreamer1-plugins-ugly-free",
           "gstreamer1-libav",
           "mesa-va-drivers",

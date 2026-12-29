@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::{Duration, Instant};
 
-const INTERVAL: Duration = Duration::from_nanos(33_333_334);
+const INTERVAL: Duration = Duration::from_nanos(16_666_667);
 const IDLE: Duration = Duration::from_millis(300);
 const END: Param = Param {
     kind: 0,

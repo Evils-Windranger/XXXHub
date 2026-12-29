@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { fmtTime } from "../../shared/api/api";
 import { tr } from "../../shared/i18n";
 import { ILayers } from "../../shared/ui/icons";
@@ -6,6 +6,13 @@ import { Button } from "../../shared/ui/ios/controls";
 import { Modal } from "../../shared/ui/ios/overlays";
 import { DialogHeader } from "../../shared/ui/ui";
 import type { VideoHandle } from "./VideoSurface";
+import {
+  getNativeEngineSnapshot,
+  setDecoderMode,
+  setPlaybackStatsEnabled,
+  subscribeNativeEngine,
+  type DecoderMode,
+} from "./native/engine";
 import type { TrackKind, TrackList } from "./native/tracks";
 
 type Props = { video: RefObject<VideoHandle | null>; row?: boolean };
@@ -15,6 +22,11 @@ export function TrackMenu({ video, row }: Props) {
   const [list, setList] = useState<TrackList>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const engineSnap = useSyncExternalStore(
+    subscribeNativeEngine,
+    getNativeEngineSnapshot,
+    getNativeEngineSnapshot,
+  );
   useEffect(() => {
     if (!owner) return;
     let live = true;
@@ -44,6 +56,15 @@ export function TrackMenu({ video, row }: Props) {
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
+  async function switchDecoder(mode: DecoderMode) {
+    setDecoderMode(mode);
+    if (owner && owner === video.current && owner.setDecoderMode) {
+      setBusy(true);
+      try { await owner.setDecoderMode(mode); }
+      catch { /* nonfatal runtime switch */ }
+      finally { setBusy(false); }
+    }
+  }
   const choices = (kind: TrackKind, items: TrackList["audio"]) => {
     if (!items.length) return null;
     const subtitle = kind === "subtitle";
@@ -64,6 +85,12 @@ export function TrackMenu({ video, row }: Props) {
   };
   const entries = list?.chapters ?? [];
   const title = tr("player.tracks");
+  const showDecoderSwitch = engineSnap.capabilities.available || Boolean(owner?.setDecoderMode);
+  const decoderOptions: readonly { value: DecoderMode; label: string }[] = [
+    { value: "auto", label: tr("player.decoderAuto") },
+    { value: "hw-copy", label: tr("player.decoderHwCopy") },
+    { value: "sw", label: tr("player.decoderSw") },
+  ];
   return <>
     <Button className={row ? "ios-settings-row playback-setting-row w-full" : "player-control pressable"} aria-label={title}
       title={title} onClick={() => {
@@ -72,6 +99,36 @@ export function TrackMenu({ video, row }: Props) {
     {owner && <Modal open onClose={close} label={title} width={480}>
       <DialogHeader title={title} onClose={close} />
       <div className="scroll-y max-h-[60vh] overflow-y-auto grid gap-4 p-4 text-on">
+        {showDecoderSwitch && (
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">{tr("player.decoderMode")}</h3>
+            <div className="flex flex-wrap gap-2">
+              {decoderOptions.map((opt) => (
+                <Button
+                  key={opt.value}
+                  aria-pressed={engineSnap.decoderMode === opt.value}
+                  disabled={busy}
+                  className="max-w-full min-h-11 rounded-(--r-ctl) px-3 text-sm bg-s1 aria-pressed:bg-primary aria-pressed:text-white"
+                  onClick={() => void switchDecoder(opt.value)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+          </section>
+        )}
+        <section>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold">{tr("player.playbackStats")}</h3>
+            <Button
+              aria-pressed={engineSnap.statsOverlay}
+              className="min-h-10 rounded-(--r-ctl) px-3 text-sm bg-s1 aria-pressed:bg-primary aria-pressed:text-white"
+              onClick={() => setPlaybackStatsEnabled(!engineSnap.statsOverlay)}
+            >
+              {engineSnap.statsOverlay ? tr("common.on") : tr("common.off")}
+            </Button>
+          </div>
+        </section>
         {failed && <p role="alert">{tr("player.trackFailed")}</p>}
         {!list && !failed && <p role="status">{tr("common.loadingPending")}</p>}
         {list && !list.audio.length && !list.subtitles.length && !entries.length && <p>{tr("category.noContent")}</p>}

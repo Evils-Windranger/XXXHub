@@ -16,6 +16,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.C
+import androidx.media3.common.ColorInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -23,19 +24,25 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.drm.DrmSessionManager
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -127,8 +134,9 @@ object NativePlayerBridge {
         if (!allowed() || !web.isAttachedToWindow || !web.isHardwareAccelerated) return null
         val parent = web.parent as? FrameLayout ?: return null
         val segment = NativeSegment(session, url)
+        val mode = x.toInt().coerceIn(0, 2)
         close()
-        val next = Playback(session, web, parent, segment, lifecycle)
+        val next = Playback(session, web, parent, segment, lifecycle, mode)
         active = next
         try {
           next.prepare()
@@ -151,6 +159,11 @@ object NativePlayerBridge {
           return "null"
         }
         "tracks" -> return current.tracks()
+        "stats" -> return current.stats()
+        "hwdec" -> {
+          current.setDecoderMode(x.toInt().coerceIn(0, 2))
+          return current.stats()
+        }
         "audio", "subtitle" -> {
           val id = x.toInt()
           if (x != id.toDouble() || !current.select(action == "subtitle", id)) return null
@@ -158,11 +171,11 @@ object NativePlayerBridge {
         "fit" -> current.fit(x.toInt())
         "play" -> {
           if (!allowed() || current.failed) return null
-          if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+          if (player.playbackState == Player.STATE_ENDED && !current.isLive()) player.seekTo(0L)
           player.play()
         }
         "pause" -> player.pause()
-        "seek" -> player.seekTo((x * 1000).roundToLong())
+        "seek" -> if (!current.isLive()) player.seekTo((x * 1000).roundToLong())
         "volume" -> player.volume = x.toFloat()
         "rate" -> player.setPlaybackSpeed(x.toFloat())
         "status" -> Unit
@@ -180,6 +193,7 @@ private class Playback(
   private val parent: FrameLayout,
   private var segment: NativeSegment,
   private val lifecycle: Lifecycle,
+  private var decoderMode: Int, // 0 = auto, 1 = hw-copy (compat), 2 = sw
 ) {
   private val layer = FrameLayout(web.context).apply {
     setBackgroundColor(Color.BLACK)
@@ -213,30 +227,87 @@ private class Playback(
   private var videoTracks = Tracks.EMPTY
   private var waitingSince = 0L
   private var listener: Player.Listener? = null
+  private var analytics: AnalyticsListener? = null
+  private var activeDecoderName: String = ""
+  private var activeDecoderHw: Boolean? = null
+  private var droppedFramesTotal: Long = 0L
   lateinit var player: ExoPlayer
     private set
 
-  private fun buildPlayer(software: Boolean): ExoPlayer {
+  fun isLive(): Boolean = segment.kind == "flv" || (::player.isInitialized && player.isCurrentMediaItemLive)
+
+  private fun decoderModeName(): String = when (decoderMode) {
+    1 -> "hw-copy"
+    2 -> "sw"
+    else -> "auto"
+  }
+
+  private fun classifyHardware(decoderName: String, mime: String?): Boolean {
+    if (mime != null) {
+      val info = runCatching {
+        MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false)
+          .firstOrNull { it.name.equals(decoderName, ignoreCase = true) }
+      }.getOrNull()
+      if (info != null) return info.hardwareAccelerated
+    }
+    val lower = decoderName.lowercase()
+    return !lower.startsWith("c2.android.") &&
+      !lower.startsWith("omx.google.") &&
+      !lower.contains(".sw.") &&
+      !lower.contains("software")
+  }
+
+  private fun buildPlayer(mode: Int): ExoPlayer {
     Log.setLogLevel(Log.LOG_LEVEL_OFF)
+    val softwareOnly = mode == 2
+    val compatHw = mode == 1
     val renderers = DefaultRenderersFactory(web.context)
       .setMediaCodecSelector(MediaCodecSelector { mime, secure, tunneling ->
         val codecs = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
         when {
           !mime.startsWith("video/") -> codecs
-          software -> codecs.filter { it.softwareOnly }
+          softwareOnly -> codecs.filter { it.softwareOnly }
+          compatHw -> codecs.sortedWith(
+            compareByDescending<MediaCodecInfo> { it.hardwareAccelerated }
+              .thenBy { it.tunneling }
+              .thenByDescending { it.vendor }
+          )
           else -> codecs.sortedByDescending { it.hardwareAccelerated }
         }
       })
       .setEnableDecoderFallback(true)
+    val loadControl = DefaultLoadControl.Builder()
+      .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+      .build()
     return ExoPlayer.Builder(web.context, renderers)
+      .setLoadControl(loadControl)
       .setLooper(Looper.getMainLooper())
       .setUsePlatformDiagnostics(false)
       .setHandleAudioBecomingNoisy(true)
       .build()
   }
 
+  private fun buildMediaSource(): MediaSource {
+    val item = MediaItem.fromUri(segment.mediaUri)
+    return when (segment.kind) {
+      "hls" -> HlsMediaSource.Factory(segment)
+        .setDrmSessionManagerProvider { DrmSessionManager.DRM_UNSUPPORTED }
+        .setAllowChunklessPreparation(true)
+        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(2))
+        .createMediaSource(item)
+      "flv" -> ProgressiveMediaSource.Factory(segment, DefaultExtractorsFactory())
+        .setDrmSessionManagerProvider { DrmSessionManager.DRM_UNSUPPORTED }
+        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+        .createMediaSource(item)
+      else -> ProgressiveMediaSource.Factory(segment, DefaultExtractorsFactory())
+        .setDrmSessionManagerProvider { DrmSessionManager.DRM_UNSUPPORTED }
+        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(2))
+        .createMediaSource(item)
+    }
+  }
+
   fun prepare() {
-    player = buildPlayer(false)
+    player = buildPlayer(decoderMode)
     // Keep the texture attached even before the first layout: paused playback
     // needs a real surface for onRenderedFirstFrame. WebView stays on top.
     layer.addView(texture, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))
@@ -247,14 +318,47 @@ private class Playback(
       .build()
     parent.addView(layer, parent.indexOfChild(web), FrameLayout.LayoutParams(1, 1))
     web.addOnLayoutChangeListener(resized)
-    start(0L, false)
+    start(C.TIME_UNSET, false)
+  }
+
+  fun setDecoderMode(nextMode: Int) {
+    if (released || failed || nextMode == decoderMode) return
+    decoderMode = nextMode
+    retried = nextMode == 2
+    rebuildAtCurrent(nextMode)
+  }
+
+  private fun rebuildAtCurrent(mode: Int): Boolean {
+    val live = isLive()
+    val position = if (live) C.TIME_UNSET else player.currentPosition.coerceAtLeast(0L)
+    val play = player.playWhenReady
+    val volume = player.volume
+    val params = player.playbackParameters
+    val selections = player.trackSelectionParameters
+    return try {
+      val next = segment.newAttempt()
+      val replacement = buildPlayer(mode)
+      disposePlayer()
+      segment = next
+      player = replacement
+      rendered = false
+      waitingSince = 0L
+      videoTracks = Tracks.EMPTY
+      activeDecoderName = ""
+      activeDecoderHw = null
+      droppedFramesTotal = 0L
+      player.volume = volume
+      player.playbackParameters = params
+      player.trackSelectionParameters = selections
+      start(position, play)
+      true
+    } catch (_: Exception) {
+      false
+    }
   }
 
   private fun start(position: Long, play: Boolean) {
-    val source = ProgressiveMediaSource.Factory(segment)
-      .setDrmSessionManagerProvider { DrmSessionManager.DRM_UNSUPPORTED }
-      .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
-      .createMediaSource(MediaItem.fromUri(NativeSegment.mediaUri))
+    val source = buildMediaSource()
     val owner = player
     val events = object : Player.Listener {
       private fun active() = !released && !failed && player === owner
@@ -289,10 +393,39 @@ private class Playback(
         resize()
       }
     }
+    val metrics = object : AnalyticsListener {
+      private fun active() = !released && !failed && player === owner
+
+      override fun onVideoDecoderInitialized(
+        eventTime: AnalyticsListener.EventTime,
+        decoderName: String,
+        initializedTimestampMs: Long,
+        initializationDurationMs: Long,
+      ) {
+        if (!active()) return
+        activeDecoderName = decoderName
+        activeDecoderHw = classifyHardware(decoderName, owner.videoFormat?.sampleMimeType)
+      }
+
+      override fun onDroppedVideoFrames(
+        eventTime: AnalyticsListener.EventTime,
+        droppedFrames: Int,
+        elapsedMs: Long,
+      ) {
+        if (!active() || droppedFrames <= 0) return
+        droppedFramesTotal += droppedFrames.toLong()
+      }
+    }
     listener = events
+    analytics = metrics
     player.addListener(events)
+    player.addAnalyticsListener(metrics)
     player.setVideoTextureView(texture)
-    player.setMediaSource(source, position)
+    if (position != C.TIME_UNSET && position > 0L) {
+      player.setMediaSource(source, position)
+    } else {
+      player.setMediaSource(source)
+    }
     player.playWhenReady = play
     player.prepare()
   }
@@ -306,7 +439,7 @@ private class Playback(
   }
 
   private fun canRetry(error: PlaybackException?): Boolean {
-    if (retried) return false
+    if (retried || decoderMode == 2) return false
     if (error != null) {
       val renderer = error as? ExoPlaybackException ?: return false
       if (renderer.type != ExoPlaybackException.TYPE_RENDERER) return false
@@ -342,28 +475,7 @@ private class Playback(
     }
     if (canRetry(error)) {
       retried = true
-      val position = player.currentPosition.coerceAtLeast(0L)
-      val play = player.playWhenReady
-      val volume = player.volume
-      val params = player.playbackParameters
-      val selections = player.trackSelectionParameters
-      try {
-        val next = segment.newAttempt()
-        val replacement = buildPlayer(true)
-        disposePlayer()
-        segment = next
-        player = replacement
-        rendered = false
-        waitingSince = 0L
-        videoTracks = Tracks.EMPTY
-        player.volume = volume
-        player.playbackParameters = params
-        player.trackSelectionParameters = selections
-        start(position, play)
-        return
-      } catch (_: Exception) {
-        // Fall through to the existing terminal error contract.
-      }
+      if (rebuildAtCurrent(2)) return
     }
     failed = true
     showCues(emptyList())
@@ -467,18 +579,81 @@ private class Playback(
     }
   }
 
+  private fun shortCodec(format: Format?): String {
+    val mime = format?.sampleMimeType ?: return ""
+    return when (mime) {
+      "video/hevc" -> "hevc"
+      "video/avc" -> "h264"
+      "video/av01" -> "av1"
+      "video/x-vnd.on2.vp9" -> "vp9"
+      "audio/mp4a-latm" -> "aac"
+      "audio/eac3" -> "eac3"
+      "audio/ac3" -> "ac3"
+      "audio/opus" -> "opus"
+      "audio/flac" -> "flac"
+      else -> mime.substringAfter('/', mime)
+    }
+  }
+
+  private fun formatColorSpace(info: ColorInfo?): String {
+    if (info == null) return ""
+    val space = when (info.colorSpace) {
+      C.COLOR_SPACE_BT2020 -> "bt.2020"
+      C.COLOR_SPACE_BT709 -> "bt.709"
+      C.COLOR_SPACE_BT601 -> "bt.601"
+      else -> ""
+    }
+    val transfer = when (info.colorTransfer) {
+      C.COLOR_TRANSFER_ST2084 -> "pq"
+      C.COLOR_TRANSFER_HLG -> "hlg"
+      C.COLOR_TRANSFER_SDR -> "sdr"
+      else -> ""
+    }
+    return listOf(space, transfer).filter { it.isNotEmpty() }.joinToString(" / ")
+  }
+
+  fun stats(): String {
+    val vf = player.videoFormat
+    val af = player.audioFormat
+    val pos = player.currentPosition.coerceAtLeast(0L)
+    val buffered = (player.bufferedPosition - pos).coerceAtLeast(0L) / 1000.0
+    val fps = vf?.frameRate?.takeIf { it > 0f && it.isFinite() }?.toDouble() ?: 0.0
+    val protocol = when (segment.kind) {
+      "hls" -> "hls"
+      "flv" -> "flv"
+      else -> "direct"
+    }
+    return JSONObject()
+      .put("engine", "media3")
+      .put("decoderMode", decoderModeName())
+      .put("hardware", activeDecoderHw ?: JSONObject.NULL)
+      .put("decoder", activeDecoderName)
+      .put("videoCodec", shortCodec(vf))
+      .put("audioCodec", shortCodec(af))
+      .put("width", size.width)
+      .put("height", size.height)
+      .put("fps", (fps * 10.0).roundToInt() / 10.0)
+      .put("droppedFrames", droppedFramesTotal)
+      .put("bufferedSecs", (buffered * 10.0).roundToInt() / 10.0)
+      .put("colorSpace", formatColorSpace(vf?.colorInfo))
+      .put("protocol", protocol)
+      .toString()
+  }
+
   fun status(): String {
     checkVideo()
     val ended = player.playbackState == Player.STATE_ENDED
+    val live = isLive()
     return JSONObject()
       .put("time", player.currentPosition.coerceAtLeast(0L) / 1000.0)
-      .put("duration", player.duration.coerceAtLeast(0L) / 1000.0)
+      .put("duration", if (live) 0.0 else player.duration.coerceAtLeast(0L) / 1000.0)
       .put("paused", !player.playWhenReady || ended || failed)
       .put("ended", ended)
       .put("ready", rendered && !failed)
       .put("error", failed)
       .put("width", size.width)
       .put("height", size.height)
+      .put("live", live)
       .toString()
   }
 
@@ -537,6 +712,8 @@ private class Playback(
     if (!::player.isInitialized) return
     listener?.let { runCatching { player.removeListener(it) } }
     listener = null
+    analytics?.let { runCatching { player.removeAnalyticsListener(it) } }
+    analytics = null
     runCatching { player.clearVideoTextureView(texture) }
     runCatching { player.release() }
   }

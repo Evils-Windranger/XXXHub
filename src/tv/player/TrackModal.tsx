@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import {
+  getNativeEngineSnapshot,
+  setDecoderMode,
+  setPlaybackStatsEnabled,
+  subscribeNativeEngine,
+  type DecoderMode,
+} from "../../features/playback/native/engine";
 import type { TrackList } from "../../features/playback/native/tracks";
 import type { VideoHandle } from "../../features/playback/VideoSurface";
 import { fmtTime } from "../../shared/api/api";
@@ -16,6 +23,11 @@ export default function TrackModal({ video, onSeek, onClose }: Props) {
   const [list, setList] = useState<TrackList | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const engineSnap = useSyncExternalStore(
+    subscribeNativeEngine,
+    getNativeEngineSnapshot,
+    getNativeEngineSnapshot,
+  );
   const body = useRef<HTMLDivElement>(null);
   const owner = useRef<HTMLVideoElement | null>(null);
   const generation = useRef(0);
@@ -65,6 +77,17 @@ export default function TrackModal({ video, onSeek, onClose }: Props) {
     }
   }
 
+  async function switchDecoder(mode: DecoderMode) {
+    setDecoderMode(mode);
+    const handle = video.current;
+    if (handle?.setDecoderMode && handle.el() === owner.current) {
+      setBusy(true);
+      try { await handle.setDecoderMode(mode); }
+      catch { /* nonfatal runtime switch */ }
+      finally { setBusy(false); }
+    }
+  }
+
   function group(kind: "audio" | "subtitle", tracks: TrackList["audio"]) {
     if (!tracks.length) return null;
     const heading = kind === "audio" ? tr("player.audioTracks") : tr("player.subtitles");
@@ -90,9 +113,43 @@ export default function TrackModal({ video, onSeek, onClose }: Props) {
 
   const entries = (list?.chapters ?? [])
     .filter(entry => Number.isFinite(entry.time) && entry.time >= 0);
+  const showDecoderSwitch = engineSnap.capabilities.available || Boolean(video.current?.setDecoderMode);
+  const decoderOptions: readonly { value: DecoderMode; label: string }[] = [
+    { value: "auto", label: tr("player.decoderAuto") },
+    { value: "hw-copy", label: tr("player.decoderHwCopy") },
+    { value: "sw", label: tr("player.decoderSw") },
+  ];
   return (
     <TvModal id="player-tracks" title={tr("player.tracks")} onClose={onClose}>
       <div ref={body} aria-busy={busy}>
+        {showDecoderSwitch && (
+          <>
+            <h3>{tr("player.decoderMode")}</h3>
+            <div data-tv-region="tracks-decoder" role="group" aria-label={tr("player.decoderMode")} className="tv-player-options-row">
+              {decoderOptions.map((opt) => (
+                <button
+                  key={opt.value}
+                  data-tv-focus={`tracks:decoder:${opt.value}`}
+                  aria-pressed={engineSnap.decoderMode === opt.value}
+                  aria-disabled={busy}
+                  onClick={() => void switchDecoder(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <h3>{tr("player.playbackStats")}</h3>
+        <div data-tv-region="tracks-stats" role="group" aria-label={tr("player.playbackStats")} className="tv-player-options-row">
+          <button
+            data-tv-focus="tracks:stats:toggle"
+            aria-pressed={engineSnap.statsOverlay}
+            onClick={() => setPlaybackStatsEnabled(!engineSnap.statsOverlay)}
+          >
+            {engineSnap.statsOverlay ? tr("common.on") : tr("common.off")}
+          </button>
+        </div>
         {failed && <p role="alert">{tr("player.trackFailed")}</p>}
         {!failed && (!list || busy) && <p role="status">{tr("common.loadingPending")}</p>}
         {list && !list.audio.length && !list.subtitles.length && !entries.length && <p>{tr("category.noContent")}</p>}
