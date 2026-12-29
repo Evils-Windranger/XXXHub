@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isAndroid, isIos } from "../../../shared/api/api";
+import { isAndroid, isHarmony, isIos } from "../../../shared/api/api";
 import type { DecoderMode, PlaybackStats } from "./engine";
 
 export type Clock = {
@@ -260,10 +260,10 @@ export function renderFrames(player: Transport, canvas: HTMLCanvasElement, clock
   };
 }
 
-// Android Media3 TextureView and iOS AVPlayerLayer render beneath the WebView.
-// Clear only the active player's ancestors, never touch overlays or their input handlers.
+// Android Media3 TextureView, iOS AVPlayerLayer/MetalLayer, and HarmonyOS XComponent
+// render beneath the WebView. Clear only the active player's ancestors.
 export function exposeTexture(player: Transport, host: HTMLDivElement) {
-  if (!isAndroid && !isIos) return () => {};
+  if (!isAndroid && !isIos && !isHarmony) return () => {};
   const parents: HTMLElement[] = [];
   for (let p: HTMLElement | null = host; p; p = p.parentElement) {
     parents.push(p);
@@ -274,7 +274,7 @@ export function exposeTexture(player: Transport, host: HTMLDivElement) {
   const position = () => {
     raf = requestAnimationFrame(position);
     if (dirty || !innerWidth || !innerHeight) return;
-    if (isIos) {
+    if (isIos || isHarmony) {
       const rot = host.closest(".fs-landscape") ? 90 : 0;
       if (rot !== prevRot) {
         prevRot = rot;

@@ -1,12 +1,12 @@
 import { forwardRef, useCallback, useLayoutEffect, useRef } from "react";
-import { isAndroid, isIos } from "../../../shared/api/api";
+import { isAndroid, isHarmony, isIos } from "../../../shared/api/api";
 import { DanmakuCanvas } from "../../danmaku/DanmakuCanvas";
 import type { VideoHandle } from "../VideoSurface";
 import { startNative, type NativeProps } from "./controller";
 import { PlaybackStatsOverlay } from "./PlaybackStatsOverlay";
 import "./native.css";
 
-const usesUnderlay = isAndroid || isIos;
+const usesUnderlay = isAndroid || isIos || isHarmony;
 
 function enhanceFilter(enhancement: NativeProps["pictureEnhancement"]): string | undefined {
   if (usesUnderlay || !enhancement?.enabled) return undefined;

@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isAndroid, isIos, LOCAL, platform, playlist } from "../../../shared/api/api";
+import { isAndroid, isHarmony, isIos, LOCAL, platform, playlist } from "../../../shared/api/api";
 import { STORAGE_KEYS } from "../../../shared/storage/storage";
 import { isDirectMediaUrl, isFlvMediaUrl } from "../mediaTransport";
 
-export const nativePlatform = isAndroid || isIos || ["windows", "macos", "linux"].includes(platform);
+export const nativePlatform = isAndroid || isIos || isHarmony || ["windows", "macos", "linux"].includes(platform);
 
 export type Preference = "auto" | "native" | "web";
 export type DecoderMode = "auto" | "hw-copy" | "sw";
@@ -278,9 +278,9 @@ export function shouldStartNative(
     return capabilities.available ? capabilities.protocols.includes(protocol) : true;
   }
   if (!capabilities.available || !capabilities.protocols.includes(protocol)) return false;
-  // On Android/iOS, native underlay renders beneath the WebView so DOM pixel-readback effects
+  // On Android/iOS/HarmonyOS, native underlay renders beneath the WebView so DOM pixel-readback effects
   // (PictureEnhancement / AmbientGlow) require WebView unless the user forces native.
-  if ((isAndroid || isIos) && hasWebOnlyEffects) return false;
+  if ((isAndroid || isIos || isHarmony) && hasWebOnlyEffects) return false;
   return true;
 }
 

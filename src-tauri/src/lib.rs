@@ -1294,6 +1294,7 @@ fn register_ohos_bridge_plugins(app_handle: &tauri::AppHandle) {
     ohos_haptic::register(&ohos_app);
     ohos_media::register(&ohos_app, app_handle.clone());
     ohos_scan::register(&ohos_app);
+    native_player::ohos::register(&ohos_app);
     playback_log::register_ohos_share(&ohos_app);
     // 鸿蒙 MainPage.onBackPress 默认回退 true 会吞掉系统边缘返回手势；
     // 在此桥接至前端 `hg:ohos-back`，并按 `OHOS_BACK_INTERCEPT` 决定是否交回系统退后台。
