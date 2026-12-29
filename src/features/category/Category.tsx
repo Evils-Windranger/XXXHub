@@ -463,7 +463,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
         }
         drainPreviews();
       },
-      { root, rootMargin: "420px 0px", threshold: 0 },
+      { root, rootMargin: "760px 0px", threshold: 0 },
     );
     observerRef.current = observer;
     for (const key of remaining) {
@@ -553,6 +553,21 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
     prevPickedKeysRef.current = res.pickedKeysByChannel;
     return res;
   }, [channels, previews, previewScope, paused, filterRevision, blockReason]);
+  const videoChannels = useMemo(
+    () => channels.filter((ch) => ch.kind === "video" || ch.kind === "feed"),
+    [channels],
+  );
+  const heroLoading = useMemo(() => {
+    if (!active || !videoChannels.length || paused || hero.slides.length >= MIN_HERO_SLIDES) return false;
+    const byChannel = previews.scope === previewScope ? previews.byChannel : undefined;
+    let anySettled = false;
+    for (const ch of videoChannels) {
+      const entry = byChannel?.get(ch.id);
+      if (entry?.loading === false) anySettled = true;
+      if (queuedPreviewsRef.current.has(ch.id) || entry?.loading) return true;
+    }
+    return !anySettled;
+  }, [active, videoChannels, paused, hero.slides.length, previews, previewScope]);
   const handleOpenHeroSlide = useCallback((slide: CategoryHeroSlide) => {
     push(buildCardOpenPage(slide.video, slide.channelVideos, slide.channelLabel || tr("category.discover")));
   }, [push]);
@@ -604,10 +619,11 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
       )}
 
       <div ref={scrollRef} className={`flex-1 scroll-y ${isMobile ? "pb-24" : "pb-8"} pt-1`} onScroll={handleCategoryScroll}>
-        {hero.slides.length >= MIN_HERO_SLIDES && (
+        {(hero.slides.length >= MIN_HERO_SLIDES || heroLoading) && (
           <CategoryHeroCarousel
             slides={hero.slides}
             showChannelLabel={hero.multiChannel}
+            loading={heroLoading}
             onOpenSlide={handleOpenHeroSlide}
           />
         )}

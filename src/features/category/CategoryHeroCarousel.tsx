@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { cardIdentityKey } from "../../shared/api/cardKind";
 import { cardEpisodeLabel } from "../../shared/lib/episodeDisplay";
 import { tr } from "../../shared/i18n";
@@ -199,13 +199,28 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
     .slice(0, 2);
   const hasSub = Boolean(channelLabel || epLabel || displayTags.length);
 
+  const onHeroKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (count < 2) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      step(1);
+    }
+  };
+
   return (
-    <div className="category-hero a-rise" data-category-hero="" data-tab-swipe-ignore="">
-      {activeItem.cover && (
-        <div className="category-hero-ambient" aria-hidden="true">
-          <Img src={activeItem.cover} fallbacks={activeItem.cover_fallbacks} eager alt="" />
-        </div>
-      )}
+    <div
+      className="category-hero a-rise"
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={tr("category.discover")}
+      data-category-hero=""
+      data-tab-swipe-ignore=""
+      onKeyDown={onHeroKeyDown}
+    >
+      <div className="category-hero-ambient" aria-hidden="true" />
       <div
         ref={stageRef}
         className="category-hero-stage"
@@ -315,7 +330,9 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
                 aria-current={i === safeIndex ? "true" : undefined}
                 onClick={() => selectIndex(i)}
                 className={`category-hero-dot${i === safeIndex ? " is-active" : ""}`}
-              />
+              >
+                <span className="category-hero-dot-pill" aria-hidden="true" />
+              </button>
             ))}
           </div>
         )}

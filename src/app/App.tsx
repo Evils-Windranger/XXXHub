@@ -686,6 +686,8 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", navRa
       }}>
       <div ref={glassRef} className="hg-glass" data-dragging={dragState.active ? "true" : undefined}
         data-swiping={swipeMoving ? "true" : undefined}
+        aria-hidden={effectiveShrunk || undefined}
+        inert={effectiveShrunk || undefined}
         style={{ "--tab-count": Math.max(1, items.length) } as CSSProperties}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -741,23 +743,45 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", navRa
         })}
       </div>
     </div>
-    {shrinkEligible && <span className="ios-mobile-nav-spacer" aria-hidden="true" />}
-    {splitSearchTab && (
-      <Button
-        className="ios-mobile-search-orb"
-        aria-label={splitSearchTab.label}
-        aria-hidden={!effectiveShrunk || undefined}
-        tabIndex={effectiveShrunk ? 0 : -1}
-        onClick={() => {
-          triggerHaptic("tap");
-          setShrunk(false);
-          swipe.clearSuppress();
-          setTab("search");
-        }}
-      >
-        <ISearch size={20} />
-      </Button>
-    )}
+    {shrinkEligible && (() => {
+      const activeItem = items[index] ?? items[0];
+      const ActiveGlyph = activeItem?.Active ?? IHomeF;
+      return (
+        <div className="ios-mobile-shrunk-dock" aria-hidden={!effectiveShrunk || undefined}>
+          {activeItem && (
+            <Button
+              type="button"
+              className="ios-mobile-shrunk-orb"
+              aria-label={activeItem.label}
+              tabIndex={effectiveShrunk ? 0 : -1}
+              onClick={() => {
+                triggerHaptic("tick");
+                setShrunk(false);
+              }}
+            >
+              <ActiveGlyph size={21} />
+            </Button>
+          )}
+          {splitSearchTab && (
+            <Button
+              type="button"
+              className="ios-mobile-search-orb"
+              aria-label={splitSearchTab.label}
+              aria-hidden={!effectiveShrunk || undefined}
+              tabIndex={effectiveShrunk ? 0 : -1}
+              onClick={() => {
+                triggerHaptic("tap");
+                setShrunk(false);
+                swipe.clearSuppress();
+                setTab("search");
+              }}
+            >
+              <ISearch size={20} />
+            </Button>
+          )}
+        </div>
+      );
+    })()}
     {searchItem && (
       <Button className="ios-duo-search-orb" aria-label={searchItem.label} aria-current={tab === "search" ? "page" : undefined}
         onClick={() => {
@@ -789,8 +813,8 @@ const StackPage = memo(function StackPage(props: Parameters<typeof StackPageCont
   );
 });
 
-function StackPageContent({ page, onBack, wide, top, bottomInset, overlayOpen }: {
-  page: Page; onBack: () => void; wide: boolean; top: boolean; bottomInset: number; overlayOpen: boolean;
+function StackPageContent({ page, onBack, wide, top, bottomInset, overlayOpen, isRootPage = false }: {
+  page: Page; onBack: () => void; wide: boolean; top: boolean; bottomInset: number; overlayOpen: boolean; isRootPage?: boolean;
 }) {
   const { capabilities, accountFeatures } = useSourceState();
   const unsupported = <Empty icon={<IGrid size={26} />} title={tr("app.currentSourceDoesNotSupportThis")} action={tr("common.back")} onAction={onBack} />;
@@ -807,7 +831,7 @@ function StackPageContent({ page, onBack, wide, top, bottomInset, overlayOpen }:
   if (page.kind === "settings") {
     // An already downloaded chunk still suspends on the first React.lazy render.
     const SettingsPage = WarmSettingsPage ?? LazySettingsPage;
-    return <SettingsPage onBack={onBack} wide={wide} initialSection={page.section} />;
+    return <SettingsPage onBack={isRootPage ? undefined : onBack} wide={wide} initialSection={page.section} />;
   }
   if (page.kind === "posts") return capabilities.posts ? <PostsPage onBack={onBack} wide={wide} /> : unsupported;
   if (page.kind === "post") return capabilities.posts ? <PostDetail id={page.id} onBack={onBack} active={top && !overlayOpen} /> : unsupported;
@@ -1927,7 +1951,7 @@ const ShellInner = memo(function ShellInner({ collapsed, theater, portraitDocked
                   revealPreviousOnEnter={isActiveBucket && !(isRailBucket && i === 0)}
                   className="absolute inset-0 bg-bg isolate" enterClass="win-page-in"
                   style={{ zIndex: isActiveBucket ? 30 + i : 20 }}>
-                  <StackPage page={p} onBack={pop} wide={wide} top={top} bottomInset={14} overlayOpen={overlayOpen} />
+                  <StackPage page={p} onBack={pop} wide={wide} top={top} bottomInset={14} overlayOpen={overlayOpen} isRootPage={isRailBucket && i === 0} />
                 </LayerBox>
               );
             });

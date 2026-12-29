@@ -194,9 +194,7 @@ const FeedItemChrome = memo(function FeedItemChrome({
               style={{
                 top: "calc(var(--sat, 0px) + 8px)",
                 paddingLeft: "calc(var(--sal, 0px) + 10px)",
-                paddingRight: topTools
-                  ? "calc(var(--feed-sar, var(--sar, 0px)) + 12px)"
-                  : "calc(var(--feed-sar, var(--sar, 0px)) + 164px)",
+                paddingRight: "calc(var(--feed-sar, var(--sar, 0px)) + 12px)",
               }}>
               <div className="flex items-center gap-2 flex-1 min-w-0 pointer-events-none">
                 <Button onClick={onBack} aria-label={tr("common.back")} className="hg-chip w-10 h-10 rounded-full flex items-center justify-center pressable elev-1 pointer-events-auto shrink-0"><IBack size={20} /></Button>

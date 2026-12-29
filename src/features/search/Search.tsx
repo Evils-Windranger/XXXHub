@@ -582,7 +582,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 className={
                   isMobile
                     ? "ios-filter-pill is-toolbar-action min-h-9 px-3.5 text-[12.5px] shrink-0 max-w-full"
-                    : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 max-w-full"
+                    : "ios-filter-pill is-compact shrink-0 max-w-full"
                 }
               >
                 <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{opt.label}</span>
@@ -674,7 +674,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                       className={
                         isMobile
                           ? "ios-filter-pill is-toolbar-action min-h-9 px-3.5 text-[12.5px] shrink-0 whitespace-nowrap"
-                          : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap"
+                          : "ios-filter-pill is-compact shrink-0 whitespace-nowrap"
                       }
                     >
                       {tr("account.allSourcesWithCount", crossVisibleCounts.total)}
@@ -691,7 +691,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                         className={
                           isMobile
                             ? "ios-filter-pill is-toolbar-action min-h-9 px-3.5 text-[12.5px] shrink-0 whitespace-nowrap"
-                            : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap"
+                            : "ios-filter-pill is-compact shrink-0 whitespace-nowrap"
                         }
                       >
                         {st.status === "loading"
