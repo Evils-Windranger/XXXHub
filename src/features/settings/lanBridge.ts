@@ -6,21 +6,11 @@ import { notifySourceChanged } from "../../shared/lib/sourceEvents";
 import { mergeContentPreferences } from "../../shared/model/contentPreferences";
 import type { AccountState } from "../../shared/model/store";
 import { autoLineEnabled, setAutoLine } from "../../shared/network/autoLine";
-
-let activeForegroundCount = 0;
-
-export function enterLanInterconnectForeground(): void {
-  activeForegroundCount++;
-}
-
-export function leaveLanInterconnectForeground(): void {
-  activeForegroundCount = Math.max(0, activeForegroundCount - 1);
-}
-
-/** Used by App.tsx so global background listeners do not double-apply while LanInterconnect is open. */
-export function isLanInterconnectForegroundActive(): boolean {
-  return activeForegroundCount > 0;
-}
+export {
+  enterLanInterconnectForeground,
+  isLanInterconnectForegroundActive,
+  leaveLanInterconnectForeground,
+} from "./lanForeground";
 
 export function standardDeviceKind(): LanDeviceKind {
   return isMobile ? "phone" : "desktop";

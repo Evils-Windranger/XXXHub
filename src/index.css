@@ -418,7 +418,6 @@ html.theme-light .plat-macos .win-main {
 }
 .desktop-video-meta > * { pointer-events: auto; }
 .player-root[data-scrubbing="true"] .desktop-video-meta,
-.player-root:has(.desktop-seek.is-scrubbing) .desktop-video-meta,
 .desktop-video-meta[data-scrubbing="true"] {
   opacity: .28;
   transform: translateY(-10px);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState, type CSSProperties, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState, type CSSProperties, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { Button, SegmentedControl } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
 import { useSeasons } from "../../shared/model/useSeasons";
@@ -157,7 +157,7 @@ type Props = {
   danmaku?: DanmakuController;
 };
 
-export function FeedPlayerShellChrome({
+export const FeedPlayerShellChrome = memo(function FeedPlayerShellChrome({
   videoRef, barRef, playbackClock,
   isDesktop, active, fs, idle, rotated, vpLandscape, theater, setTheater, fullscreen, controlsLocked,
   paused, duration, rate, setRate, effRate, gestureCue, lockedRate, onUnlockSpeed,
@@ -839,9 +839,9 @@ export function FeedPlayerShellChrome({
       )}
     </>
   );
-}
+});
 
-export function FeedMobileTopTools({
+export const FeedMobileTopTools = memo(function FeedMobileTopTools({
   isDesktop, controlsLocked, active, fs, idle, rotated, vpLandscape = false, clean, inline = false,
   currentQuality, onToggleQuality, qualityPlan, qualityOptions: rawQualityOptions, activeQuality: rawActiveQuality = null,
   qualityMode: rawQualityMode, qualityPillLabel: rawQualityPillLabel,
@@ -990,4 +990,4 @@ export function FeedMobileTopTools({
       )}
     </div>
   );
-}
+});

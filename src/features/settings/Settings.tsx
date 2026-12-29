@@ -1,6 +1,6 @@
 import { Button, SegmentedControl, TextArea } from "../../shared/ui/ios/controls";
 import { Loader } from "../../shared/ui/ios/effects";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, APP_VERSION, hostOf, isMobile, isPictureEnhanceSupported, logLine, platform, type CacheStatsReport } from "../../shared/api/api";
 import { formatUserError } from "../../shared/api/errorFormat";
 import { useAccount, useHistory, useNavigationStack, usePreferences, useSourceState, useToast } from "../../shared/model/store";
@@ -149,6 +149,18 @@ function SettingsOptionPicker({
   );
 }
 
+/** Isolated 1 Hz sleep timer summary so Settings does not re-render every second during countdown. */
+const PlaybackSummaryLine = memo(function PlaybackSummaryLine({ baseSummary }: { baseSummary: string }) {
+  const sleepTimer = useSleepTimer();
+  const sleepPrefix = sleepTimer.mode === "countdown"
+    ? `${tr("sleepTimer.title")} ${formatSleepRemaining(sleepTimer.remainingMs)}`
+    : sleepTimer.mode === "episode"
+      ? `${tr("sleepTimer.title")} · ${tr("sleepTimer.afterEpisodeShort")}`
+      : "";
+  const text = [sleepPrefix, baseSummary].filter(Boolean).join(" · ");
+  return text ? <>{text}</> : null;
+});
+
 /* 独立设置页：由桌面侧栏或移动端「我的」进入。 */
 export default function Settings({ onBack, wide, initialSection }: { onBack?: () => void; wide: boolean; initialSection?: "content" }) {
   const covered = useContext(PageCoveredContext);
@@ -156,7 +168,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const deferSummaries = isMobile && (entering || covered);
   const locale = useLocale();
   const hapticLevel = useHapticLevel();
-  const sleepTimer = useSleepTimer();
   const boldText = useBoldText();
   const {
     theme, themePreference, setTheme,
@@ -442,11 +453,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const hasBalanceVolume = isBalanceVolumeSupported();
   const hasAutoPip = isNativePipSupported();
   const playbackSummary = [
-    sleepTimer.mode === "countdown"
-      ? `${tr("sleepTimer.title")} ${formatSleepRemaining(sleepTimer.remainingMs)}`
-      : sleepTimer.mode === "episode"
-        ? `${tr("sleepTimer.title")} · ${tr("sleepTimer.afterEpisodeShort")}`
-        : false,
     playbackRate !== 1 && tr("feed.speedXWithValue", playbackRate),
     preferHevc && tr("feed.preferHd"),
     backgroundPlay && tr("settings.backgroundPlay"),
@@ -898,7 +904,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
             <LanguageSettings open={isGroupVisible("general")} />
           </>, clustered);
       case "playback":
-        return section("playback", playbackSummary, () => <>
+        return section("playback", <PlaybackSummaryLine baseSummary={playbackSummary} />, () => <>
             <div className="ios-settings-subhead">
               <span className="ios-setting-icon" aria-hidden="true"><IClock size={16} /></span>
               <span>{tr("settings.subhead.playbackCore")}</span>

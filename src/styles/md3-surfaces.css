@@ -384,10 +384,10 @@
   html.theme-md3 .ios-settings-fields > .ios-appearance-row:last-child,
   html.theme-md3 .ios-settings-fields > .ios-settings-disclosure:last-child,
   html.theme-md3 .ios-settings-fields > .content-preferences-settings:last-child,
-  html.theme-md3 .ios-settings-fields > .ios-settings-row:has(+ .ios-settings-subhead),
-  html.theme-md3 .ios-settings-fields > .ios-settings-row.ios-button:has(+ .ios-settings-subhead),
-  html.theme-md3 .ios-settings-fields > .ios-appearance-row:has(+ .ios-settings-subhead),
-  html.theme-md3 .ios-settings-fields > .ios-settings-disclosure:has(+ .ios-settings-subhead) {
+  html.theme-md3 .ios-settings-fields > .ios-settings-row[data-before-subhead="true"],
+  html.theme-md3 .ios-settings-fields > .ios-settings-row.ios-button[data-before-subhead="true"],
+  html.theme-md3 .ios-settings-fields > .ios-appearance-row[data-before-subhead="true"],
+  html.theme-md3 .ios-settings-fields > .ios-settings-disclosure[data-before-subhead="true"] {
     border-bottom-left-radius: 20px;
     border-bottom-right-radius: 20px;
   }

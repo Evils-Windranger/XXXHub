@@ -539,15 +539,19 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
     () => mergeCategoryEntries(declaredShortcuts, runtimeCategories, channels),
     [declaredShortcuts, runtimeCategories, channels],
   );
+  const prevPickedKeysRef = useRef<ReadonlyMap<string, ReadonlySet<string>> | undefined>(undefined);
   const hero = useMemo(() => {
     const byChannel = previews.scope === previewScope ? previews.byChannel : undefined;
-    return buildCrossChannelHero({
+    const res = buildCrossChannelHero({
       channels,
       getPreview: (id) => byChannel?.get(id),
       isChannelQueued: (id) => queuedPreviewsRef.current.has(id),
       paused,
       isBlocked: (video) => Boolean(blockReason(video.tags)),
+      prevPickedKeysByChannel: prevPickedKeysRef.current,
     });
+    prevPickedKeysRef.current = res.pickedKeysByChannel;
+    return res;
   }, [channels, previews, previewScope, paused, filterRevision, blockReason]);
   const handleOpenHeroSlide = useCallback((slide: CategoryHeroSlide) => {
     push(buildCardOpenPage(slide.video, slide.channelVideos, slide.channelLabel || tr("category.discover")));
@@ -1155,7 +1159,11 @@ export function ChannelPage({ cate, name, onBack, wide, sorts }: {
         </div>
         {hasServerSorts && (
           <div className="ios-subpage-inner ios-channel-tabs pb-3 flex items-center gap-1.5">
-            <div className="ios-channel-tab-strip-wrap relative flex-1 min-w-0 flex items-center">
+            <div
+              className="ios-channel-tab-strip-wrap relative flex-1 min-w-0 flex items-center"
+              data-fade-left={tabFade.left ? "true" : undefined}
+              data-fade-right={tabFade.right ? "true" : undefined}
+            >
               <div
                 ref={tabStripRef}
                 onScroll={scheduleTabFadeSync}

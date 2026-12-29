@@ -30,7 +30,6 @@ import { ActiveSourcePill } from "../shared/ui/ActiveSourcePill";
 import { api, APP_VERSION, isMobile, platform, selfTest, type SourceCookiesUpdatedEvent } from "../shared/api/api";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { exportSourceOrganizationMap } from "../shared/lan/merge";
 import {
   LAN_EVENTS,
   type LanHandoffEvent,
@@ -41,12 +40,8 @@ import {
 import { useContentPreferences } from "../shared/model/contentPreferences";
 import { autoLineEnabled } from "../shared/network/autoLine";
 import { readLanBgSync, writeLanBgSync } from "../shared/storage/storage";
-import {
-  applyStandardLanSyncPayload,
-  isLanInterconnectForegroundActive,
-  notifyLanSourceChanged,
-  standardDeviceKind,
-} from "../features/settings/lanBridge";
+import { isLanInterconnectForegroundActive } from "../features/settings/lanForeground";
+import { notifySourceChanged } from "../shared/lib/sourceEvents";
 import { runBack, subscribeNativeBack, syncOhosBackIntercept, useHasBackConsumer } from "../shared/lib/back";
 import { retainDarkSystemBarSurface } from "../shared/lib/systemTheme";
 import { findPreviousStackLayer, useEdgeSwipeBack, wasRecentEdgeSwipeBack } from "../shared/ui/hooks/useEdgeSwipeBack";
@@ -242,7 +237,7 @@ type TabSwipeBridge = {
 const TAB_SWIPE_SETTLE_MS = 240;
 const TAB_SWIPE_SETTLE_TRANSITION = `transform ${TAB_SWIPE_SETTLE_MS}ms cubic-bezier(.22, 1, .36, 1)`;
 const TAB_TRANSITION_MS = 210;
-const TAB_WARM_STANDBY_MS = 45_000;
+const TAB_WARM_STANDBY_MS = 5_000;
 const EMPTY_WARM_TABS: ReadonlySet<Tab> = new Set();
 const DARK_SYSTEM_BAR_TAB_DEBOUNCE_MS = 260;
 
@@ -1450,7 +1445,7 @@ const MainTabs = memo(function MainTabs({ wide, pageActive, covered, bottomInset
     const bgClass = key === "home" ? "bg-black overflow-hidden" : "bg-bg overflow-hidden";
     const activeClass = key === "home" ? "" : "ios-tab-active";
     if (exiting) return `absolute inset-0 ${bgClass} ios-tab-pane-exiting pointer-events-none`.trim();
-    if (warm) return `absolute inset-0 ${activeClass} ${bgClass} ios-tab-pane-warm`.trim();
+    if (warm) return `absolute inset-0 ${bgClass} ios-tab-pane-warm`.trim();
     const suppressAnim = swipeVisual.suppressAnimTab === key || restoredTab === key || (wasCoveredRef.current && !covered);
     const swipeClass = swiping
       ? "ios-tab-pane-swiping"
@@ -2062,6 +2057,7 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
         if (line.base) lineBySource = { [ctx.activeSource.id]: line.base };
       } catch { /* optional */ }
     }
+    const { exportSourceOrganizationMap } = await import("../shared/lan/merge");
     const payload: LanSyncPayload = {
       libraries: ctx.exportSourceLibraries(ids),
       contentPrefs: {
@@ -2148,7 +2144,7 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
         void pushGlobalLanSnapshot();
         void api.lanSessionStart({
           deviceName: null,
-          deviceKind: standardDeviceKind(),
+          deviceKind: isMobile ? "phone" : "desktop",
           edition: "standard",
           appVersion: APP_VERSION,
           discoverable: false,
@@ -2231,7 +2227,7 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
       if (isLanInterconnectForegroundActive()) return;
       const importedCount = Array.isArray(ev.imported) ? ev.imported.length : 0;
       if (importedCount > 0) {
-        notifyLanSourceChanged();
+        notifySourceChanged();
         lanCtxRef.current.refreshSourceState();
         lanCtxRef.current.toast(tr("lan.sourcesImported", importedCount), "ok", "lan-sources");
       }
@@ -2243,15 +2239,18 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
       const installedIds = ctx.sourceState && ctx.sourceState !== "unsupported"
         ? ctx.sourceState.sources.map((s) => s.id)
         : undefined;
-      void applyStandardLanSyncPayload(ev.payload, {
-        installedSourceIds: installedIds,
-        activeSourceId: ctx.activeSource?.id ?? null,
-        accountScope: ctx.accountScope,
-        mergePeerLibraries: ctx.mergePeerLibraries,
-        setPreferHevc: ctx.setPreferHevc,
-      }).then((summary) => {
-        if (!disposed && summary) ctx.toast(summary, "ok", "lan-sync");
-      }).catch(() => {});
+      void import("../features/settings/lanBridge")
+        .then(({ applyStandardLanSyncPayload }) => applyStandardLanSyncPayload(ev.payload, {
+          installedSourceIds: installedIds,
+          activeSourceId: ctx.activeSource?.id ?? null,
+          accountScope: ctx.accountScope,
+          mergePeerLibraries: ctx.mergePeerLibraries,
+          setPreferHevc: ctx.setPreferHevc,
+        }))
+        .then((summary) => {
+          if (!disposed && summary) ctx.toast(summary, "ok", "lan-sync");
+        })
+        .catch(() => {});
     });
 
     register<SourceCookiesUpdatedEvent>("hg:source-cookies-updated", (ev) => {
@@ -2565,7 +2564,7 @@ const App = memo(function App() {
         pendingHandoffOriginSourceRef.current = activeSource?.id;
         setPendingHandoffNav(ev);
         await api.sourceActivate(ev.payload.sourceId);
-        notifyLanSourceChanged();
+        notifySourceChanged();
         refreshSourceState();
       } else {
         openHandoffPage(ev);

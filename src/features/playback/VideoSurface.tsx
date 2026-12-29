@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useImperativeHandle, useRef, forwardRef, useState, type MutableRefObject } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useImperativeHandle, useRef, forwardRef, useState, type MutableRefObject } from "react";
 import { withNativeEngine } from "./native/EngineBoundary";
 import { createPortal } from "react-dom";
 import type Hls from "hls.js";
@@ -2114,8 +2114,14 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
         onTimeUpdate={(e) => {
           if (suspendedRef.current || attachedSource.current !== latestSource.current) return;
           const v = e.target as HTMLVideoElement;
-          reportSize(v);
-          reportDuration(v);
+          const sz = reportedSizeRef.current;
+          if (sz.w === 0 || sz.key !== measurementRef.current.key || v.videoWidth !== sz.w || v.videoHeight !== sz.h) {
+            reportSize(v);
+          }
+          const curDur = reportedDurationRef.current;
+          if (curDur === 0 || (Number.isFinite(v.duration) && v.duration > 0 && Math.abs(v.duration - curDur) >= 0.25)) {
+            reportDuration(v);
+          }
           syncGapController(undefined, v);
           if (
             (stallTimerRef.current !== undefined || stallStepRef.current > 0)
@@ -2332,4 +2338,4 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
   );
 });
 
-export default withNativeEngine(VideoSurface);
+export default memo(withNativeEngine(VideoSurface));

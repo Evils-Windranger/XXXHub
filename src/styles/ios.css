@@ -738,8 +738,8 @@ html.theme-light .ios-filter-menu button[aria-checked=true] { color:color-mix(in
 }
 .ios-channel-tab-strip-wrap::before { left:0; background:linear-gradient(90deg,var(--tab-fade-bg,var(--p-s1)) 0%,transparent 100%); }
 .ios-channel-tab-strip-wrap::after { right:0; background:linear-gradient(270deg,var(--tab-fade-bg,var(--p-s1)) 0%,transparent 100%); }
-.ios-channel-tab-strip-wrap:has(> .ios-channel-tab-strip[data-fade-left="true"])::before,
-.ios-channel-tab-strip-wrap:has(> .ios-channel-tab-strip[data-fade-right="true"])::after { opacity:1; }
+.ios-channel-tab-strip-wrap[data-fade-left="true"]::before,
+.ios-channel-tab-strip-wrap[data-fade-right="true"]::after { opacity:1; }
 .ios-channel-tab-arrow.ios-icon-button {
   position:absolute; top:50%; transform:translateY(-50%); z-index:4;
   width:28px; min-width:28px; height:28px; min-height:28px; padding:0;
@@ -842,8 +842,8 @@ html.theme-light .ios-sort-menu button[aria-checked=true] { color:color-mix(in s
   }
   .ios-shelf-wrap::before { left:-8px; background:linear-gradient(90deg,var(--shelf-fade-bg,var(--p-bg)) 0%,transparent 100%); }
   .ios-shelf-wrap::after { right:-8px; background:linear-gradient(270deg,var(--shelf-fade-bg,var(--p-bg)) 0%,transparent 100%); }
-  .ios-shelf-wrap:has(> .ios-shelf-rail[data-fade-left="true"])::before,
-  .ios-shelf-wrap:has(> .ios-shelf-rail[data-fade-right="true"])::after { opacity:1; }
+  .ios-shelf-wrap[data-fade-left="true"]::before,
+  .ios-shelf-wrap[data-fade-right="true"]::after { opacity:1; }
 }
 @media(hover:hover) and (pointer:fine) {
   .ios-shelf-wrap.is-contained::before,
@@ -861,12 +861,12 @@ html.theme-light .ios-sort-menu button[aria-checked=true] { color:color-mix(in s
   .ios-shelf-wrap.is-contained::after,
   .ios-surface .ios-shelf-wrap::after,
   .video-details-panel .ios-shelf-wrap::after { right:-8px; background:linear-gradient(270deg,var(--shelf-fade-bg,var(--p-s1)) 0%,transparent 100%); }
-  .ios-shelf-wrap.is-contained:has(> .ios-shelf-rail[data-fade-left="true"])::before,
-  .ios-shelf-wrap.is-contained:has(> .ios-shelf-rail[data-fade-right="true"])::after,
-  .ios-surface .ios-shelf-wrap:has(> .ios-shelf-rail[data-fade-left="true"])::before,
-  .ios-surface .ios-shelf-wrap:has(> .ios-shelf-rail[data-fade-right="true"])::after,
-  .video-details-panel .ios-shelf-wrap:has(> .ios-shelf-rail[data-fade-left="true"])::before,
-  .video-details-panel .ios-shelf-wrap:has(> .ios-shelf-rail[data-fade-right="true"])::after { opacity:1; }
+  .ios-shelf-wrap.is-contained[data-fade-left="true"]::before,
+  .ios-shelf-wrap.is-contained[data-fade-right="true"]::after,
+  .ios-surface .ios-shelf-wrap[data-fade-left="true"]::before,
+  .ios-surface .ios-shelf-wrap[data-fade-right="true"]::after,
+  .video-details-panel .ios-shelf-wrap[data-fade-left="true"]::before,
+  .video-details-panel .ios-shelf-wrap[data-fade-right="true"]::after { opacity:1; }
   .ios-shelf-arrow.ios-icon-button {
     position:absolute; top:38%; z-index:4; display:inline-flex; width:38px; height:38px;
     background:var(--p-s1); border:1px solid var(--ios-edge); color:var(--p-on);
@@ -1949,8 +1949,8 @@ html:not(.theme-md3) .ios-settings-section.is-clustered + .ios-settings-section.
 html.theme-light:not(.theme-md3) .ios-settings-section.is-clustered + .ios-settings-section.is-clustered::before {
   background:rgb(18 24 38 / .07);
 }
-html:not(.theme-md3) .ios-settings-section.is-clustered:has(> .ios-settings-frame[data-open="true"]) + .ios-settings-section.is-clustered::before,
-html:not(.theme-md3) .ios-settings-section.is-clustered:has(> .ios-settings-frame[data-open="true"])::before {
+html:not(.theme-md3) .ios-settings-section.is-clustered[data-open="true"] + .ios-settings-section.is-clustered::before,
+html:not(.theme-md3) .ios-settings-section.is-clustered[data-open="true"]::before {
   left:0;
 }
 html:not(.theme-md3) .ios-settings-frame[data-clustered="true"] {
