@@ -50,6 +50,7 @@ import {
 import { runBack, subscribeNativeBack, syncOhosBackIntercept, useHasBackConsumer } from "../shared/lib/back";
 import { retainDarkSystemBarSurface } from "../shared/lib/systemTheme";
 import { findPreviousStackLayer, useEdgeSwipeBack, wasRecentEdgeSwipeBack } from "../shared/ui/hooks/useEdgeSwipeBack";
+import { useDelayedUnmount } from "../shared/ui/hooks/useDelayedUnmount";
 import { useLongPress } from "../shared/ui/hooks/useLongPress";
 import { exitApp } from "../shared/lib/appLifecycle";
 import { exitDocumentFullscreen, getFullscreenElement } from "../shared/lib/fullscreen";
@@ -1631,18 +1632,23 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
   /* 全局键盘 */
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) {
-        if (e.key === "Escape") t.blur();
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) {
+        if (e.key === "Escape" && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) t.blur();
         return;
       }
       if (loginOpen) { if (e.key === "Escape") setLoginOpen(false); return; }
       if (e.key === "Escape") { if (runBack()) return; if (sourceOverlayOpen) { closeQuickOverlay(); return; } if (fs) { setFs(false); return; } if (getFullscreenElement()) { void exitDocumentFullscreen().catch(() => {}); return; } if (stack.length) pop(); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      if (sourceOverlayOpen || t?.closest?.('[role="dialog"], [role="menu"]')) return;
+      if (stack.length > 0) return;
       if (e.key === "/" && availableTabs.includes("search")) { e.preventDefault(); setTab("search", "root"); return; }
       if (["1", "2", "3", "4"].includes(e.key) && !e.repeat) {
         const next = availableTabs[Number(e.key) - 1];
-        if (next) setTab(next);
+        if (next) {
+          e.preventDefault();
+          setTab(next);
+        }
       }
     };
     window.addEventListener("keydown", fn);
@@ -2398,22 +2404,6 @@ const DesktopShortcutsHost = memo(function DesktopShortcutsHost({
   );
 });
 
-function useDelayedUnmount(open: boolean): boolean {
-  const [rendered, setRendered] = useState(open);
-  useEffect(() => {
-    if (open) {
-      setRendered(true);
-      return;
-    }
-    if (!rendered) return;
-    const reduced = typeof window !== "undefined"
-      && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setRendered(false), reduced ? 0 : 220);
-    return () => window.clearTimeout(timer);
-  }, [open, rendered]);
-  return open || rendered;
-}
-
 /* ============ 入口 ============ */
 const App = memo(function App() {
   useLocale();
@@ -2438,9 +2428,11 @@ const App = memo(function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsVisited, setShortcutsVisited] = useState(false);
   const [lanOpen, setLanOpen] = useState(false);
+  const lanMounted = useDelayedUnmount(lanOpen);
   const [lanInitialTarget, setLanInitialTarget] = useState<string | null>(null);
   const [incomingHandoff, setIncomingHandoff] = useState<LanHandoffEvent | null>(null);
   const [pendingHandoffNav, setPendingHandoffNav] = useState<LanHandoffEvent | null>(null);
+  const pendingHandoffOriginSourceRef = useRef<string | undefined>(undefined);
   const [handoffBusy, setHandoffBusy] = useState(false);
   const sourceSwitcherOpen = sourceSwitchAvailable && quickOverlay === "source";
   const linePickerOpen = capabilities.lines && quickOverlay === "line";
@@ -2545,14 +2537,24 @@ const App = memo(function App() {
 
   useEffect(() => {
     if (!pendingHandoffNav) return undefined;
-    if (activeSource?.id !== pendingHandoffNav.payload.sourceId) return undefined;
-    const ev = pendingHandoffNav;
-    // Defer one macrotask so AppProvider's activeSource change effect clears the old stack first.
-    const timer = window.setTimeout(() => {
-      openHandoffPage(ev);
+    const targetSourceId = pendingHandoffNav.payload.sourceId;
+    if (activeSource?.id === targetSourceId) {
+      const ev = pendingHandoffNav;
+      // Defer one macrotask so AppProvider's activeSource change effect clears the old stack first.
+      const timer = window.setTimeout(() => {
+        openHandoffPage(ev);
+        setPendingHandoffNav(null);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    if (activeSource?.id && activeSource.id !== pendingHandoffOriginSourceRef.current) {
       setPendingHandoffNav(null);
-    }, 0);
-    return () => window.clearTimeout(timer);
+      return undefined;
+    }
+    const expireTimer = window.setTimeout(() => {
+      setPendingHandoffNav(null);
+    }, 10_000);
+    return () => window.clearTimeout(expireTimer);
   }, [pendingHandoffNav, activeSource?.id, openHandoffPage]);
 
   const handlePlayHandoff = useCallback(async (ev: LanHandoffEvent) => {
@@ -2560,6 +2562,7 @@ const App = memo(function App() {
     setHandoffBusy(true);
     try {
       if (ev.payload.sourceId && ev.payload.sourceId !== activeSource?.id) {
+        pendingHandoffOriginSourceRef.current = activeSource?.id;
         setPendingHandoffNav(ev);
         await api.sourceActivate(ev.payload.sourceId);
         notifyLanSourceChanged();
@@ -2780,7 +2783,7 @@ const App = memo(function App() {
         canHome={capabilities.home}
       />
       <LanBackgroundSyncBridge onIncomingHandoff={setIncomingHandoff} />
-      {lanOpen && (
+      {lanMounted && (
         <Suspense fallback={null}>
           <LanInterconnect
             open={lanOpen}

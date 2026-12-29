@@ -156,6 +156,8 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "touch") return;
     if (count < 2 || !event.isPrimary) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if ((event.target as HTMLElement | null)?.closest(".category-hero-arrow")) return;
     clearClickSuppression();
     dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
@@ -216,7 +218,13 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
           <Button
             type="button"
             aria-label={tr("category.scrollLeft")}
-            onClick={() => step(-1)}
+            onClick={() => {
+              if (suppressClickRef.current) {
+                clearClickSuppression();
+                return;
+              }
+              step(-1);
+            }}
             className="ios-icon-button category-hero-arrow is-prev"
           >
             <IChevL size={16} />
@@ -267,7 +275,13 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
           <Button
             type="button"
             aria-label={tr("category.scrollRight")}
-            onClick={() => step(1)}
+            onClick={() => {
+              if (suppressClickRef.current) {
+                clearClickSuppression();
+                return;
+              }
+              step(1);
+            }}
             className="ios-icon-button category-hero-arrow is-next"
           >
             <IChevR size={16} />

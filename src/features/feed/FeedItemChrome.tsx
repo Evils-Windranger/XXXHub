@@ -463,7 +463,7 @@ const FeedItemChrome = memo(function FeedItemChrome({
       )}
       {isActive && !playbackDisabled && paused && !err && !scrubbing && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <Button type="button" aria-label={tr("settings.group.playback")} onClick={onTogglePlay}
+          <Button type="button" aria-label={tr("common.play")} onClick={onTogglePlay}
             className="w-[66px] h-[66px] rounded-full flex items-center justify-center pointer-events-auto pressable"
             style={{ background: "rgba(0,0,0,.64)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,.14)" }}>
             <IPlayF size={28} className="hg-ink ml-0.5" />

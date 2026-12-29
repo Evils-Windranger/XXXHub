@@ -97,7 +97,30 @@ export function useEdgeSwipeBack(
       el.removeEventListener("touchcancel", onEnd);
     };
 
+    const abortGesture = () => {
+      detachTracking();
+      const wasLocked = locked;
+      active = false;
+      locked = false;
+      if (!wasLocked) {
+        clearStyle();
+        return;
+      }
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (reduced) {
+        clearStyle();
+        return;
+      }
+      el.style.transition = "transform 180ms cubic-bezier(.2, .8, .2, 1)";
+      el.style.transform = "translate3d(0, 0, 0)";
+      resetTimer = window.setTimeout(clearStyle, 200);
+    };
+
     const onStart = (e: TouchEvent) => {
+      if (active && e.touches.length !== 1) {
+        abortGesture();
+        return;
+      }
       if (e.touches.length !== 1 || blocksEdgeSwipeBack()) return;
       const touch = e.touches[0];
       const rect = el.getBoundingClientRect();
@@ -120,7 +143,11 @@ export function useEdgeSwipeBack(
     };
 
     const onMove = (e: TouchEvent) => {
-      if (!active || e.touches.length !== 1) return;
+      if (!active) return;
+      if (e.touches.length !== 1) {
+        abortGesture();
+        return;
+      }
       const touch = e.touches[0];
       const dx = touch.clientX - startX;
       const dy = touch.clientY - startY;
@@ -155,8 +182,15 @@ export function useEdgeSwipeBack(
     };
 
     const onEnd = (e: TouchEvent) => {
+      if (!active) {
+        detachTracking();
+        return;
+      }
+      if (e.type === "touchend" && e.touches.length > 0) {
+        abortGesture();
+        return;
+      }
       detachTracking();
-      if (!active) return;
       const wasLocked = locked;
       active = false;
       locked = false;

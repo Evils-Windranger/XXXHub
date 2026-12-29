@@ -47,6 +47,8 @@ function renderSearchLoadedSummary(keyword: string, count: number, total: number
 const getSearchPostKey = (post: Post) => post.id;
 const getCrossVideoKey = (item: CrossSearchVideoItem) => item.key;
 const getCrossPostKey = (item: CrossSearchPostItem) => item.key;
+const getCrossVideoTags = (item: CrossSearchVideoItem) => item.video.tags;
+const getCrossPostTags = (item: CrossSearchPostItem) => item.post.tags;
 const BROWSER_SEARCH_STAY_MS = 450;
 
 export default function Search({ active, wide }: { active: boolean; wide: boolean }) {
@@ -391,36 +393,67 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
     </ol>
   ) : null;
 
+  const crossScopedVideos = useMemo(() => {
+    if (!isCrossMode) return [];
+    return resultSourceFilter === "all"
+      ? crossSearch.state.videos
+      : crossSearch.state.videos.filter((item) => item.sourceId === resultSourceFilter);
+  }, [isCrossMode, crossSearch.state.videos, resultSourceFilter]);
+  const crossScopedPosts = useMemo(() => {
+    if (!isCrossMode) return [];
+    return resultSourceFilter === "all"
+      ? crossSearch.state.posts
+      : crossSearch.state.posts.filter((item) => item.sourceId === resultSourceFilter);
+  }, [isCrossMode, crossSearch.state.posts, resultSourceFilter]);
   const crossVisibleVideos = useMemo(() => {
     if (!isCrossMode) return [];
-    return crossSearch.state.videos.filter((item) =>
-      (resultSourceFilter === "all" || item.sourceId === resultSourceFilter)
-      && !evaluateBlockReason(item.video.tags, preferences),
-    );
-  }, [isCrossMode, crossSearch.state.videos, resultSourceFilter, preferences]);
+    return crossScopedVideos.filter((item) => !evaluateBlockReason(item.video.tags, preferences));
+  }, [isCrossMode, crossScopedVideos, preferences]);
   const crossVisiblePosts = useMemo(() => {
     if (!isCrossMode) return [];
-    return crossSearch.state.posts.filter((item) =>
-      (resultSourceFilter === "all" || item.sourceId === resultSourceFilter)
-      && !evaluateBlockReason(item.post.tags, preferences),
-    );
-  }, [isCrossMode, crossSearch.state.posts, resultSourceFilter, preferences]);
+    return crossScopedPosts.filter((item) => !evaluateBlockReason(item.post.tags, preferences));
+  }, [isCrossMode, crossScopedPosts, preferences]);
+  const crossVisibleCounts = useMemo(() => {
+    if (!isCrossMode) return { total: 0, bySource: new Map<string, number>() };
+    const bySource = new Map<string, number>();
+    let total = 0;
+    if (tab === "post") {
+      for (const item of crossSearch.state.posts) {
+        if (evaluateBlockReason(item.post.tags, preferences)) continue;
+        total += 1;
+        bySource.set(item.sourceId, (bySource.get(item.sourceId) ?? 0) + 1);
+      }
+    } else {
+      for (const item of crossSearch.state.videos) {
+        if (evaluateBlockReason(item.video.tags, preferences)) continue;
+        total += 1;
+        bySource.set(item.sourceId, (bySource.get(item.sourceId) ?? 0) + 1);
+      }
+    }
+    return { total, bySource };
+  }, [isCrossMode, tab, crossSearch.state.posts, crossSearch.state.videos, preferences]);
   const crossCount = tab === "post" ? crossVisiblePosts.length : crossVisibleVideos.length;
-  const crossStateRef = useRef({ crossVisibleVideos, crossVisiblePosts, activeSourceId: activeSource?.id, submitted });
-  crossStateRef.current = { crossVisibleVideos, crossVisiblePosts, activeSourceId: activeSource?.id, submitted };
+  const crossScopedCount = tab === "post" ? crossScopedPosts.length : crossScopedVideos.length;
+  const crossActiveSourceCount = resultSourceFilter === "all" ? crossSearch.state.statuses.length : 1;
+  const crossShownVideosRef = useRef<CrossSearchVideoItem[]>(crossVisibleVideos);
+  const crossShownPostsRef = useRef<CrossSearchPostItem[]>(crossVisiblePosts);
+  const crossStateRef = useRef({ crossScopedVideos, crossScopedPosts, activeSourceId: activeSource?.id, submitted });
+  crossStateRef.current = { crossScopedVideos, crossScopedPosts, activeSourceId: activeSource?.id, submitted };
   const handleOpenCrossVideoKey = useCallback((key: string) => {
     const cur = crossStateRef.current;
-    const item = cur.crossVisibleVideos.find((row) => row.key === key);
+    const item = cur.crossScopedVideos.find((row) => row.key === key);
     if (!item) return;
     let page: { kind: "post"; id: number } | { kind: "feed"; videoIds: number[]; index: number; title: string };
     if (isPostCard(item.video)) {
       page = { kind: "post" as const, id: item.video.id };
     } else {
-      const sameSourceIds = cur.crossVisibleVideos
+      const shownPool = crossShownVideosRef.current.length ? crossShownVideosRef.current : cur.crossScopedVideos;
+      const sameSourceIds = shownPool
         .filter((row) => row.sourceId === item.sourceId && !isPostCard(row.video))
         .map((row) => row.video.id);
-      const index = Math.max(0, sameSourceIds.indexOf(item.video.id));
-      page = { kind: "feed" as const, videoIds: sameSourceIds, index, title: tr("common.searchWithValue", cur.submitted) };
+      const list = sameSourceIds.includes(item.video.id) ? sameSourceIds : [item.video.id, ...sameSourceIds];
+      const index = Math.max(0, list.indexOf(item.video.id));
+      page = { kind: "feed" as const, videoIds: list, index, title: tr("common.searchWithValue", cur.submitted) };
     }
     if (item.sourceId === cur.activeSourceId) {
       push(page);
@@ -435,7 +468,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   }, [push, activateSourceAndPush, toast]);
   const handleOpenCrossPostKey = useCallback((key: string) => {
     const cur = crossStateRef.current;
-    const item = cur.crossVisiblePosts.find((row) => row.key === key);
+    const item = cur.crossScopedPosts.find((row) => row.key === key);
     if (!item) return;
     const page = { kind: "post" as const, id: item.post.id };
     if (item.sourceId === cur.activeSourceId) {
@@ -614,7 +647,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
 
             {capabilities.catalog.tags && <SearchTags key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
 
-            {capabilities.catalog.authors && <SearchAuthors key={lineEpoch} active={discoveryActive} />}
+            {capabilities.catalog.authors && <SearchAuthors key={JSON.stringify([lineEpoch, accountScope])} active={discoveryActive} />}
           </>
         ) : (
           <>
@@ -630,7 +663,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 <div role="status" className="text-[12px] text-mut mb-2.5" aria-live="polite">
                   {crossSearch.state.loading
                     ? tr("search.crossSourceSearching", crossSearch.state.statuses.filter((s) => s.status !== "loading").length, crossSearch.state.statuses.length)
-                    : tr("search.crossSourceSummary", crossCount, crossSearch.state.statuses.length)}
+                    : tr("search.crossSourceSummary", crossCount, crossActiveSourceCount)}
                 </div>
                 {crossSearch.state.statuses.length > 0 && (
                   <div role="group" aria-label={tr("account.filterBySource")} data-tab-swipe-ignore="" className="mb-3 flex items-center gap-1.5 scroll-x pb-0.5">
@@ -644,7 +677,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                           : "ios-filter-pill !min-h-8 !px-3 !py-1 !text-[12px] shrink-0 whitespace-nowrap"
                       }
                     >
-                      {tr("account.allSourcesWithCount", tab === "post" ? crossSearch.state.posts.length : crossSearch.state.videos.length)}
+                      {tr("account.allSourcesWithCount", crossVisibleCounts.total)}
                     </Button>
                     {crossSearch.state.statuses.map((st) => (
                       <Button
@@ -665,29 +698,51 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                           ? `${st.sourceName} · …`
                           : st.status === "error"
                             ? `${st.sourceName} · ${tr("common.retry")}`
-                            : `${st.sourceName} (${st.count})`}
+                            : `${st.sourceName} (${crossVisibleCounts.bySource.get(st.sourceId) ?? 0})`}
                       </Button>
                     ))}
                   </div>
                 )}
                 <section aria-label={tr("search.searchResults")} aria-busy={crossSearch.state.loading}>
-                  {crossCount > 0 ? (
+                  {crossScopedCount > 0 ? (
                     tab === "post" ? (
-                      <VirtualMediaGrid
-                        items={crossVisiblePosts}
-                        wide={wide}
+                      <FilteredContent
+                        items={crossScopedPosts}
+                        getTags={getCrossPostTags}
                         scopeKey={JSON.stringify(["cross-post", submitted, effectiveSearchScope, resultSourceFilter])}
-                        getKey={getCrossPostKey}
-                        renderItem={renderCrossPostCard}
-                      />
+                      >
+                        {(visible) => {
+                          crossShownPostsRef.current = visible;
+                          return visible.length > 0 ? (
+                            <VirtualMediaGrid
+                              items={visible}
+                              wide={wide}
+                              scopeKey={JSON.stringify(["cross-post", submitted, effectiveSearchScope, resultSourceFilter])}
+                              getKey={getCrossPostKey}
+                              renderItem={renderCrossPostCard}
+                            />
+                          ) : null;
+                        }}
+                      </FilteredContent>
                     ) : (
-                      <VirtualMediaGrid
-                        items={crossVisibleVideos}
-                        wide={wide}
+                      <FilteredContent
+                        items={crossScopedVideos}
+                        getTags={getCrossVideoTags}
                         scopeKey={JSON.stringify(["cross-video", submitted, effectiveSearchScope, resultSourceFilter])}
-                        getKey={getCrossVideoKey}
-                        renderItem={renderCrossVideoCard}
-                      />
+                      >
+                        {(visible) => {
+                          crossShownVideosRef.current = visible;
+                          return visible.length > 0 ? (
+                            <VirtualMediaGrid
+                              items={visible}
+                              wide={wide}
+                              scopeKey={JSON.stringify(["cross-video", submitted, effectiveSearchScope, resultSourceFilter])}
+                              getKey={getCrossVideoKey}
+                              renderItem={renderCrossVideoCard}
+                            />
+                          ) : null;
+                        }}
+                      </FilteredContent>
                     )
                   ) : crossSearch.state.loading ? (
                     <PosterGridSkeleton count={wide ? 10 : 6} wide={wide} />

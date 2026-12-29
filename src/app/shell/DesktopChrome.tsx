@@ -219,6 +219,7 @@ export const DesktopRail = memo(function DesktopRail({ collapsed, onOpenSourceSw
         {capabilities.search && (
           <Button
             data-tab="search"
+            aria-current={onTab("search") ? "page" : undefined}
             className={`win-search-launch ${onTab("search") ? "is-selected" : onOriginTab("search") ? "is-ancestor" : ""}`}
             onClick={() => setTab("search")}
             aria-label={tr("common.search")}
@@ -294,7 +295,7 @@ export const DesktopRail = memo(function DesktopRail({ collapsed, onOpenSourceSw
               <small>{capabilities.account ? (user ? tr("nav.profile") : tr("account.signInToHghubx")) : tr("nav.profile")}</small>
             </span>
           </Button>
-          <span className="win-sidebar-version">HGhubX for {platform === "macos" ? "macOS" : platform === "linux" ? "Linux" : "Windows"} {APP_VERSION}</span>
+          <span className="win-sidebar-version">HGhubX for {platform === "macos" ? "macOS" : platform === "linux" ? "Linux" : platform === "harmony" ? "HarmonyOS" : "Windows"} {APP_VERSION}</span>
         </div>
       </div>
     </nav>
