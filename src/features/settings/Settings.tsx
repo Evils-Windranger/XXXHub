@@ -25,12 +25,6 @@ import { formatNetDiag, shortVerdict } from "../../shared/diagnostics/netDiagRep
 import { copyText } from "../../shared/lib/clipboard";
 import { HAPTIC_LEVELS, setHapticLevel, triggerHaptic, useHapticLevel, type HapticLevel } from "../../shared/lib/haptics";
 import { BOLD_TEXT_PREFERENCES, useBoldText } from "../../shared/lib/boldText";
-import {
-  DYNAMIC_COLOR_SPECS,
-  DYNAMIC_COLOR_STYLES,
-  type DynamicColorSpec,
-  type DynamicColorStyle,
-} from "../../shared/lib/dynamicColor";
 import { isAmbientGlowSupported } from "../playback/AmbientGlow";
 import { isBalanceVolumeSupported } from "../playback/balanceVolume";
 import { requestAndroidNotificationPermission } from "../playback/mediaSession";
@@ -45,7 +39,7 @@ import { formatSleepRemaining, useSleepTimer } from "../../shared/model/sleepTim
 import IdleControlsSetting from "./IdleControlsSetting";
 import PlaybackControlSettings from "./PlaybackControlSettings";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
-import { IBack, IBold, IBoltF, IBroom, IChevR, IClock, ICompress, IDesignSpec, IFileText, IFilm, IFilter, IGlobe, IHeadphones, IHeart, IHome, IInfo, ILayers, ILink, ILockF, IMoon, IPalette, IPip, IRefresh, ISearch, ISettings, IShare, ISpark, ISun, ISwatchBook, IVol, IVolMute } from "../../shared/ui/icons";
+import { IBack, IBold, IBoltF, IBroom, IChevR, IClock, ICompress, IFileText, IFilm, IFilter, IGlobe, IHeadphones, IHeart, IHome, IInfo, ILayers, ILink, ILockF, IMoon, IPip, IRefresh, ISearch, ISettings, IShare, ISpark, ISun, IVol, IVolMute } from "../../shared/ui/icons";
 import { formatLocaleOptionSummary, getLocaleMeta, N_, tr, trDynamic, useLocale } from "../../shared/i18n";
 import LanguageSettings from "./LanguageSettings";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
@@ -71,12 +65,6 @@ function IShield({ size = 16 }: { size?: number }) {
 }
 
 const CACHE_LIMIT_TIERS = [128, 256, 512, 1024, 0] as const;
-const DYNAMIC_COLOR_STYLE_GROUPS = [{
-  options: DYNAMIC_COLOR_STYLES.map((style) => ({ value: style, label: style })),
-}] as const;
-const DYNAMIC_COLOR_SPEC_GROUPS = [{
-  options: DYNAMIC_COLOR_SPECS.map((spec) => ({ value: spec, label: spec })),
-}] as const;
 const FIXED_PLAYBACK_RATE_GROUPS = [{
   options: PLAYBACK_RATES.map((rate) => ({ value: String(rate), label: `${rate}×` })),
 }] as const;
@@ -171,10 +159,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const boldText = useBoldText();
   const {
     theme, themePreference, setTheme,
-    androidUiStyle, androidUiStyleSupported, setAndroidUiStyle,
-    dynamicColor, dynamicColorSupported, setDynamicColor,
-    dynamicColorStyle, setDynamicColorStyle,
-    dynamicColorSpec, setDynamicColorSpec,
     muteOnStartup, setMuteOnStartup, playbackRate, setPlaybackRate, preferHevc, setPreferHevc, balanceVolume, setBalanceVolume,
     startupTab, setStartupTab, ambientGlow, setAmbientGlow, skipIntroSecs, skipOutroSecs,
     hlsAdFilter, setHlsAdFilter,
@@ -440,12 +424,9 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const showBack = Boolean(onBack) || isMobile || stack.length > 1;
   const themeSummary = themePreference === "system" ? tr("settings.auto") : theme === "dark" ? tr("settings.dark") : tr("settings.light");
   const boldTextSummary = boldText.resolved ? tr("settings.boldText") : undefined;
-  const uiStyleSummary = androidUiStyleSupported
-    ? (androidUiStyle === "classic" ? tr("settings.uiStyleClassic") : tr("settings.uiStyleMd3"))
-    : undefined;
   const startupTabLabel = startupTabs.find(([value]) => value === startupTab)?.[1];
   const languageSummaryText = formatLocaleOptionSummary(getLocaleMeta(locale));
-  const generalSummary = [themeSummary, boldTextSummary, languageSummaryText, uiStyleSummary, startupTabLabel].filter(Boolean).join(" · ");
+  const generalSummary = [themeSummary, boldTextSummary, languageSummaryText, startupTabLabel].filter(Boolean).join(" · ");
   const hasPictureEnhance = isPictureEnhanceSupported();
   const hasAmbientGlow = isAmbientGlowSupported();
   const hasBalanceVolume = isBalanceVolumeSupported();
@@ -491,7 +472,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const visibleGroups = useMemo(
     () => matchSettingGroups(
       normalizedSearch,
-      { isMobile, hasLines: capabilities.lines, hasPictureEnhance, hasAmbientGlow, hasBalanceVolume, hasUiStyle: androidUiStyleSupported, hasDynamicColor: dynamicColorSupported, hasAutoPip },
+      { isMobile, hasLines: capabilities.lines, hasPictureEnhance, hasAmbientGlow, hasBalanceVolume, hasAutoPip },
       {
         general: generalSummary,
         playback: playbackSummary,
@@ -504,7 +485,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
       },
     ),
     [
-      normalizedSearch, locale, capabilities.lines, hasPictureEnhance, hasAmbientGlow, hasBalanceVolume, androidUiStyleSupported, dynamicColorSupported, hasAutoPip,
+      normalizedSearch, locale, capabilities.lines, hasPictureEnhance, hasAmbientGlow, hasBalanceVolume, hasAutoPip,
       generalSummary, playbackSummary, contentSummary, sourceSummary, lanSummary, networkSummary, storageSummary, diagSummary, aboutSummary,
     ],
   );
@@ -755,73 +736,6 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
                 ))}
               </SegmentedControl>
             </div>
-            {androidUiStyleSupported && (
-              <div className="ios-appearance-row items-center">
-                <span className="ios-setting-icon"><ILayers size={16} /></span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[14px] text-on">{tr("settings.uiStyle")}</div>
-                </div>
-                <SegmentedControl
-                  className="ios-appearance-picker"
-                  aria-label={tr("settings.uiStyle")}
-                  activeIndex={(["classic", "md3"] as const).indexOf(androidUiStyle)}
-                >
-                  {([
-                    ["classic", tr("settings.uiStyleClassic")],
-                    ["md3", tr("settings.uiStyleMd3")],
-                  ] as const).map(([value, label]) => (
-                    <Button
-                      key={value}
-                      type="button"
-                      aria-pressed={androidUiStyle === value}
-                      onClick={() => setAndroidUiStyle(value)}
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </SegmentedControl>
-              </div>
-            )}
-            {dynamicColorSupported && <div className="ios-settings-row">
-              <span className="ios-setting-icon"><IPalette size={16} /></span>
-              <div className="flex-1 min-w-0">
-                <div className="text-[14px] text-on">{tr("settings.dynamicColor")}</div>
-                <div className="text-[12px] text-mut">{tr("settings.dynamicColorDesc")}</div>
-              </div>
-              <Toggle desktop on={dynamicColor} onChange={setDynamicColor} label={tr("settings.dynamicColor")} />
-            </div>}
-            {dynamicColorSupported && dynamicColor && <>
-              <div className="ios-settings-row">
-                <span className="ios-setting-icon"><ISwatchBook size={16} /></span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[14px] text-on">{tr("settings.dynamicColorStyle")}</div>
-                </div>
-                <SourceSelect
-                  inline
-                  mode="menu"
-                  align="end"
-                  label={tr("settings.dynamicColorStyle")}
-                  value={dynamicColorStyle}
-                  groups={DYNAMIC_COLOR_STYLE_GROUPS}
-                  onChange={(next) => setDynamicColorStyle(next as DynamicColorStyle)}
-                />
-              </div>
-              <div className="ios-settings-row">
-                <span className="ios-setting-icon"><IDesignSpec size={16} /></span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-[14px] text-on">{tr("settings.dynamicColorSpec")}</div>
-                </div>
-                <SourceSelect
-                  inline
-                  mode="menu"
-                  align="end"
-                  label={tr("settings.dynamicColorSpec")}
-                  value={dynamicColorSpec}
-                  groups={DYNAMIC_COLOR_SPEC_GROUPS}
-                  onChange={(next) => setDynamicColorSpec(next as DynamicColorSpec)}
-                />
-              </div>
-            </>}
             {isMobile && <div className="ios-settings-row flex-wrap">
               <span className="ios-setting-icon"><IBoltF size={16} /></span>
               <div className="flex-1 min-w-0">

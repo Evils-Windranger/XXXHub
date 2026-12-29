@@ -487,8 +487,8 @@ export const FeedPlayerShellChrome = memo(function FeedPlayerShellChrome({
               }}>
               <PlaybackProgress clock={playbackClock} duration={duration} preview={legacyPct} previewStore={scrubPreview} active={active && fs && (!idle || scrubbing)} className="h-full rounded-full"
                 style={{
-                  background: "var(--dyn-video-accent, #fff)",
-                  boxShadow: scrubbing ? "0 0 12px var(--dyn-video-accent-glow, rgba(255,255,255,.55))" : "none",
+                  background: "#fff",
+                  boxShadow: scrubbing ? "0 0 12px rgba(255,255,255,.55)" : "none",
                   transition: scrubbing ? "none" : "background-color .16s ease",
                 }} />
             </div>
@@ -497,9 +497,9 @@ export const FeedPlayerShellChrome = memo(function FeedPlayerShellChrome({
               style={{
                 width: 15,
                 height: 15,
-                background: "var(--dyn-video-accent, #fff)",
+                background: "#fff",
                 transform: scrubbing ? "translate(-50%, -50%) scale(1)" : "translate(-50%, -50%) scale(0.6)",
-                boxShadow: scrubbing ? "0 0 0 4px var(--dyn-video-accent-ring, rgba(255,255,255,.26)), 0 2px 8px rgba(0,0,0,.6)" : "0 0 8px rgba(0,0,0,.55)",
+                boxShadow: scrubbing ? "0 0 0 4px rgba(255,255,255,.26), 0 2px 8px rgba(0,0,0,.6)" : "0 0 8px rgba(0,0,0,.55)",
                 transition: "transform .14s ease, background-color .16s ease",
               }} />
             {scrubbing && <ScrubTimePill previewStore={scrubPreview} fallbackPct={legacyPct} duration={duration} />}

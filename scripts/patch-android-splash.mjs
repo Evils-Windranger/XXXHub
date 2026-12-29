@@ -1213,15 +1213,10 @@ class MainActivity : TauriActivity() {
           controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
           controller.show(WindowInsetsCompat.Type.systemBars())
-          DynamicColorBridge.applySystemBarTheme(window, lastSystemBarDark)
+          applySystemBarTheme(lastSystemBarDark)
         }
         findViewById<View>(android.R.id.content)?.let { ViewCompat.requestApplyInsets(it) }
       }
-    }
-
-    @JavascriptInterface
-    fun getDynamicColorPalette(): String {
-      return DynamicColorBridge.readPaletteJson(this@MainActivity)
     }
 
     @JavascriptInterface
@@ -1230,7 +1225,7 @@ class MainActivity : TauriActivity() {
       if (isFinishing || isDestroyed) return
       runOnUiThread {
         if (isFinishing || isDestroyed) return@runOnUiThread
-        DynamicColorBridge.applySystemBarTheme(window, dark)
+        applySystemBarTheme(dark)
       }
     }
 
@@ -1393,7 +1388,6 @@ class MainActivity : TauriActivity() {
       webView.addJavascriptInterface(CacheBridge(webView), "__HG_CACHE__")
       webView.addJavascriptInterface(AppBridge(), "__HG_ANDROID__")
       SourceFileImports.attach(webView)
-      DynamicColorBridge.pushToWebView(this, webView, force = true)
       pushSystemBoldTextToWebView(webView, force = true)
     } catch (_: Throwable) {}
   }
@@ -1578,9 +1572,13 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  private fun pushDynamicColor(content: View) {
-    val wv = (backWebView?.takeIf { it.isAttachedToWindow } ?: findWebView(content)) ?: return
-    DynamicColorBridge.pushToWebView(this, wv)
+  private fun applySystemBarTheme(dark: Boolean) {
+    try {
+      WindowCompat.getInsetsController(window, window.decorView).apply {
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
+      }
+    } catch (_: Throwable) {}
   }
 
   private fun currentFontWeightAdjustment(config: Configuration = resources.configuration): Int {
@@ -1724,7 +1722,6 @@ class MainActivity : TauriActivity() {
       browserFetchClient.onHostResumed()
     }
     findViewById<View>(android.R.id.content)?.let {
-      pushDynamicColor(it)
       pushSystemBoldText(it)
     }
     webViewKeptResumedForPip = false
@@ -1788,7 +1785,6 @@ class MainActivity : TauriActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
       }
     }
-    DynamicColorBridge.invalidateCache()
     if (::browserFetchClient.isInitialized) {
       browserFetchClient.pauseIdleSessions()
     }
@@ -1837,7 +1833,6 @@ class MainActivity : TauriActivity() {
     }
     portraitWaitPending = false
     stopPortraitWaiter()
-    DynamicColorBridge.clearWebViewCache(backWebView)
     cancelInsetsRetries(hookedWebView)
     findViewById<View>(android.R.id.content)?.removeCallbacks(imeLayoutCheckRunnable)
     pendingImeLayoutCheck = false
@@ -1873,15 +1868,13 @@ class MainActivity : TauriActivity() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     if (isDuplicateInstance) return
-    DynamicColorBridge.invalidateCache()
-    DynamicColorBridge.applySystemBarTheme(window, lastSystemBarDark)
+    applySystemBarTheme(lastSystemBarDark)
     val content = findViewById<View>(android.R.id.content) ?: return
     ViewCompat.requestApplyInsets(content)
     pushInsets(content)
-    pushDynamicColor(content)
     pushSystemBoldText(content, newConfig)
     content.postDelayed({
-      DynamicColorBridge.applySystemBarTheme(window, lastSystemBarDark)
+      applySystemBarTheme(lastSystemBarDark)
       pushInsets(content)
     }, 80L)
   }
@@ -1918,7 +1911,7 @@ class MainActivity : TauriActivity() {
     }
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    DynamicColorBridge.applySystemBarTheme(window, lastSystemBarDark)
+    applySystemBarTheme(lastSystemBarDark)
     pipHelper = PictureInPictureHelper { action ->
       dispatchMediaAction(action, null, null)
     }
@@ -1996,12 +1989,9 @@ class MainActivity : TauriActivity() {
       readFileSync(generatedImportProxy, "utf8") !== readFileSync(sourceImportProxyHelper, "utf8")) {
     copyFileSync(sourceImportProxyHelper, generatedImportProxy);
   }
-  const dynamicColorHelper = join(root, "src-tauri", "android", "DynamicColorBridge.kt");
   const generatedDynamicColor = join(dirname(appActivityPath), "DynamicColorBridge.kt");
-  if (!existsSync(dynamicColorHelper)) fail(dynamicColorHelper, "缺少 Android 动态取色桥接");
-  if (!existsSync(generatedDynamicColor) ||
-      readFileSync(generatedDynamicColor, "utf8") !== readFileSync(dynamicColorHelper, "utf8")) {
-    copyFileSync(dynamicColorHelper, generatedDynamicColor);
+  if (existsSync(generatedDynamicColor)) {
+    unlinkSync(generatedDynamicColor);
   }
   const mediaServiceHelper = join(root, "src-tauri", "android", "MediaPlaybackService.kt");
   const generatedMediaService = join(dirname(appActivityPath), "MediaPlaybackService.kt");

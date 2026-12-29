@@ -16,22 +16,12 @@ import { applySourceCatalogChange, extractSourceChangedSnapshot, isSourceStateSn
 import { setActiveCoverAspectSource } from "../ui/coverFit";
 import { isStrictSecurity, setStrictSecurity as setHtmlStrictSecurity } from "../lib/securityMode";
 import {
-  applyDynamicColor,
-  setAndroidUiStyle as setAndroidUiStylePref,
-  setDynamicColorEnabled,
-  setDynamicColorSpec as setDynamicColorSpecPref,
-  setDynamicColorStyle as setDynamicColorStylePref,
-  useDynamicColorState,
-  type AndroidUiStyle,
-  type DynamicColorSpec,
-  type DynamicColorStyle,
-} from "../lib/dynamicColor";
-import {
   claimSystemThemeOwner,
   resolveSystemTheme,
   subscribeSystemTheme,
   syncNativeAppTheme,
   syncNativeSystemBarTheme,
+  syncThemeColorMeta,
 } from "../lib/systemTheme";
 import type { User } from "../api/types";
 import { clearHomePagesForSource, pruneRecentSourceIds, readAutoPip, readBackgroundPlay, readStorage, recordRecentSourceId, STORAGE_KEYS, writeAutoPip, writeBackgroundPlay } from "../storage/storage";
@@ -426,7 +416,7 @@ function applyTheme(theme: Theme) {
   root.classList.toggle("theme-light", theme === "light");
   document.documentElement.style.colorScheme = theme;
   root.dataset.theme = theme;
-  applyDynamicColor(theme);
+  syncThemeColorMeta(theme);
   syncNativeSystemBarTheme(theme);
   syncNativeAppTheme(theme);
 }
@@ -444,10 +434,6 @@ function beginThemeTransition() {
 type Store = {
   platform: Platform;
   theme: Theme; themePreference: ThemePreference; setTheme: (t: ThemePreference) => void;
-  androidUiStyle: AndroidUiStyle; androidUiStyleSupported: boolean; setAndroidUiStyle: (style: AndroidUiStyle) => void;
-  dynamicColor: boolean; dynamicColorSupported: boolean; setDynamicColor: (on: boolean) => void;
-  dynamicColorStyle: DynamicColorStyle; setDynamicColorStyle: (style: DynamicColorStyle) => void;
-  dynamicColorSpec: DynamicColorSpec; setDynamicColorSpec: (spec: DynamicColorSpec) => void;
   tab: Tab; railBucket: RailBucket | null; activeBucket: NavBucket; setTab: (t: Tab, mode?: "root") => void;
   stack: Page[]; navStacks: Record<NavBucket, Page[]>; push: (p: PageInput) => void; openRootPage: (p: PageInput) => void; pop: () => void;
   activateSourceAndPush: (sourceId: string, page: PageInput) => Promise<void>;
@@ -622,10 +608,6 @@ export type AccountState = Pick<
 export type PreferencesState = Pick<
   Store,
   | "theme" | "themePreference" | "setTheme"
-  | "androidUiStyle" | "androidUiStyleSupported" | "setAndroidUiStyle"
-  | "dynamicColor" | "dynamicColorSupported" | "setDynamicColor"
-  | "dynamicColorStyle" | "setDynamicColorStyle"
-  | "dynamicColorSpec" | "setDynamicColorSpec"
   | "muteOnStartup" | "setMuteOnStartup"
   | "playbackRate" | "setPlaybackRate"
   | "swipeEp" | "setSwipeEp"
@@ -801,7 +783,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [p, setP] = useState<Persist>(() => initialPersistRef.current!.value);
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(readThemePreference);
   const [theme, setThemeState] = useState<Theme>(() => resolveTheme(themePreference));
-  const dynamicColorState = useDynamicColorState();
   const [backgroundPlay, setBackgroundPlayState] = useState<boolean>(readBackgroundPlay);
   const [autoPip, setAutoPipState] = useState<boolean>(readAutoPip);
   const themeRef = useRef(theme);
@@ -1207,35 +1188,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setThemePreferenceState(next);
     setThemeState(resolved);
   }, []);
-
-  const setAndroidUiStyle = useCallback((style: AndroidUiStyle) => {
-    if (style !== dynamicColorState.uiStyle && dynamicColorState.uiStyleSupported) {
-      beginThemeTransition();
-    }
-    setAndroidUiStylePref(style);
-  }, [dynamicColorState.uiStyle, dynamicColorState.uiStyleSupported]);
-
-  const setDynamicColor = useCallback((on: boolean) => {
-    const next = Boolean(on);
-    if (next !== dynamicColorState.enabled && dynamicColorState.supported) {
-      beginThemeTransition();
-    }
-    setDynamicColorEnabled(next);
-  }, [dynamicColorState.enabled, dynamicColorState.supported]);
-
-  const setDynamicColorStyle = useCallback((style: DynamicColorStyle) => {
-    if (style !== dynamicColorState.style && dynamicColorState.supported && dynamicColorState.enabled) {
-      beginThemeTransition();
-    }
-    setDynamicColorStylePref(style);
-  }, [dynamicColorState.style, dynamicColorState.supported, dynamicColorState.enabled]);
-
-  const setDynamicColorSpec = useCallback((spec: DynamicColorSpec) => {
-    if (spec !== dynamicColorState.spec && dynamicColorState.supported && dynamicColorState.enabled) {
-      beginThemeTransition();
-    }
-    setDynamicColorSpecPref(spec);
-  }, [dynamicColorState.spec, dynamicColorState.supported, dynamicColorState.enabled]);
 
   useEffect(() => {
     if (initialWriteNeededRef.current) {
@@ -1711,16 +1663,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const preferencesValue = useMemo<PreferencesState>(() => ({
     theme, themePreference, setTheme,
-    androidUiStyle: dynamicColorState.uiStyle,
-    androidUiStyleSupported: dynamicColorState.uiStyleSupported,
-    setAndroidUiStyle,
-    dynamicColor: dynamicColorState.enabled,
-    dynamicColorSupported: dynamicColorState.supported,
-    setDynamicColor,
-    dynamicColorStyle: dynamicColorState.style,
-    setDynamicColorStyle,
-    dynamicColorSpec: dynamicColorState.spec,
-    setDynamicColorSpec,
     muteOnStartup: p.muteOnStartup, setMuteOnStartup,
     playbackRate: p.playbackRate, setPlaybackRate,
     swipeEp: p.swipeEp, setSwipeEp,
@@ -1750,10 +1692,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     strictSecurity, strictSecurityReady, securityPending, cliRelaxed, setStrictSecurity,
   }), [
     theme, themePreference, setTheme,
-    dynamicColorState.uiStyle, dynamicColorState.uiStyleSupported, setAndroidUiStyle,
-    dynamicColorState.enabled, dynamicColorState.supported, setDynamicColor,
-    dynamicColorState.style, setDynamicColorStyle,
-    dynamicColorState.spec, setDynamicColorSpec,
     p.muteOnStartup, setMuteOnStartup,
     p.playbackRate, setPlaybackRate,
     p.swipeEp, setSwipeEp,

@@ -7,9 +7,8 @@ import { Modal, useDialogTitle } from "./ios/overlays";
 export { Sheet, Modal } from "./ios/overlays";
 import { useToasts } from "../model/store";
 import { Loader } from "./ios/effects";
-import { IBoltF, ICheck, IClose, IGlobe, IHeartF, IMinus, ISparkF, IStarF } from "./icons";
+import { IBoltF, ICheck, IClose, IGlobe, IHeartF, ISparkF, IStarF } from "./icons";
 import { tr } from "../i18n";
-import { useAndroidMd3Enabled } from "../lib/dynamicColor";
 import {
   getActiveCoverAspect,
   getActiveCoverAspectEpoch,
@@ -43,15 +42,11 @@ export function Avatar({ hue = 250, icon, name, size = 40, ring = false, classNa
 export function Toggle({ on, onChange, label, disabled = false }: {
   on: boolean; onChange: (b: boolean) => void; label?: string; disabled?: boolean; desktop?: boolean;
 }) {
-  const md3 = useAndroidMd3Enabled();
   return (
     <Button disabled={disabled} onClick={() => onChange(!on)} role="switch" aria-checked={on} aria-label={label}
       className="ios-switch" data-state={on ? "on" : "off"}>
       <span className="ios-switch-track" aria-hidden="true">
-        <span className="ios-switch-thumb">
-          <ICheck size={md3 ? 16 : 14} className="ios-switch-mark is-on" />
-          {!md3 && <IMinus size={14} className="ios-switch-mark is-off" />}
-        </span>
+        <span className="ios-switch-thumb" />
       </span>
     </Button>
   );

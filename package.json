@@ -57,7 +57,6 @@
     "test:category-hitbox": "node scripts/test-category-hitbox.mjs"
   },
   "dependencies": {
-    "@material/material-color-utilities": "0.4.0",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "2.5.0",
     "clsx": "2.1.1",

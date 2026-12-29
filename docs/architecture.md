@@ -39,9 +39,9 @@ src/
 │   ├── lan/                 跨平台局域网互联状态、设备发现、配对与数据同步共享逻辑
 │   ├── diagnostics/         播放、布局和网络诊断
 │   ├── lib/                 HTML 处理、剪贴板、返回处理、视口分档与姿态引擎（viewportLayout.ts / iosDuo.ts）及工具函数
-│   └── ui/                  跨功能控件、卡片、虚拟列表网格（VirtualMediaGrid）、图标、快捷语言浮岛与 iOS/MD3 基础控件
+│   └── ui/                  跨功能控件、卡片、虚拟列表网格（VirtualMediaGrid）、图标、快捷语言浮岛与基础控件
 ├── index.css                全局样式入口
-└── styles/                  共用及功能样式（含声明式视口与弹层样式 viewport-layout.css、按需折叠姿态样式 ios-duo.css、Android 独立按需 MD3 样式 md3.css/md3-*.css 与旧内核回退 legacy-webview.css）
+└── styles/                  共用及功能样式（含声明式视口与弹层样式 viewport-layout.css、按需折叠姿态样式 ios-duo.css 与旧内核回退 legacy-webview.css）
 
 i18n/                        仓库顶层统一文案模板与官方/社区语言包目录（单一事实来源）
 ├── README.md                译者语言包贡献指南（简体中文）

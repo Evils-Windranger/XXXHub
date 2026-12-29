@@ -408,8 +408,8 @@ const FeedItemChrome = memo(function FeedItemChrome({
                 }}>
                 <PlaybackProgress clock={playbackClock} duration={duration} preview={legacyPct} previewStore={scrubPreview} active={progressActive} className="h-full rounded-full"
                   style={{
-                    background: scrubbing ? "var(--dyn-video-accent, #fff)" : "var(--dyn-video-accent-soft, rgba(255,255,255,.72))",
-                    boxShadow: scrubbing ? "0 0 10px var(--dyn-video-accent-glow, rgba(255,255,255,.55))" : "none",
+                    background: scrubbing ? "#fff" : "rgba(255,255,255,.72)",
+                    boxShadow: scrubbing ? "0 0 10px rgba(255,255,255,.55)" : "none",
                     transition: scrubbing ? "none" : "background-color .16s ease",
                   }} />
               </div>
@@ -418,9 +418,9 @@ const FeedItemChrome = memo(function FeedItemChrome({
                 style={{
                   width: scrubbing ? 14 : 7,
                   height: scrubbing ? 14 : 7,
-                  background: "var(--dyn-video-accent, #fff)",
+                  background: "#fff",
                   transform: "translate(-50%, -50%)",
-                  boxShadow: scrubbing ? "0 0 0 4px var(--dyn-video-accent-ring, rgba(255,255,255,.24)), 0 2px 8px rgba(0,0,0,.6)" : "0 0 8px rgba(0,0,0,.55)",
+                  boxShadow: scrubbing ? "0 0 0 4px rgba(255,255,255,.24), 0 2px 8px rgba(0,0,0,.6)" : "0 0 8px rgba(0,0,0,.55)",
                   transition: "width .14s ease, height .14s ease, box-shadow .14s ease, background-color .16s ease",
                 }} />
               {scrubbing && <ScrubTimePill previewStore={scrubPreview} fallbackPct={legacyPct} duration={duration} />}

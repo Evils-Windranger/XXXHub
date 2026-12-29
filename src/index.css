@@ -132,7 +132,7 @@ html.theme-light .elev-2 { box-shadow: 0 2px 8px rgba(0,0,0,.07); }
 html.theme-light .elev-3 { box-shadow: 0 10px 30px rgba(0,0,0,.1); }
 html.theme-light .spinner { border-color: rgba(43,40,36,.14); border-top-color: var(--p-primary); }
 html.theme-light :is(.hg-player-ui, .post-player, [data-post-media]) .spinner {
-  border-color: rgba(255,255,255,.22); border-top-color: var(--dyn-video-accent, #fff);
+  border-color: rgba(255,255,255,.22); border-top-color: #fff;
 }
 html.theme-light input[type="range"].hg-range::-webkit-slider-runnable-track {
   background: linear-gradient(to right, var(--p-primary) var(--fill,0%), rgba(43,40,36,.18) var(--fill,0%));
@@ -142,10 +142,10 @@ html.theme-light input[type="range"].hg-range::-webkit-slider-thumb {
   box-shadow: 0 0 0 1px rgba(43,40,36,.12), 0 0 10px var(--p-glow);
 }
 html.theme-light .post-player input[type="range"].hg-range::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--dyn-video-accent, #fff) var(--fill,0%), rgba(255,255,255,.26) var(--fill,0%));
+  background: linear-gradient(to right, #fff var(--fill,0%), rgba(255,255,255,.26) var(--fill,0%));
 }
 html.theme-light .post-player input[type="range"].hg-range::-webkit-slider-thumb {
-  background: var(--dyn-video-accent, #fff);
+  background: #fff;
   box-shadow: 0 1px 4px rgba(0,0,0,.55);
 }
 .glow-neon { box-shadow: 0 4px 18px var(--p-glow); }
@@ -515,7 +515,7 @@ html.theme-light .plat-macos .win-main {
 .player-control:hover { background: rgb(255 255 255 / .13); color: #fff; }
 .player-control:active { transform: none; }
 .player-control:disabled { color: #5e6570; cursor: default; }
-.player-control.is-on { color: var(--dyn-video-accent, var(--p-cyan, #5cc8ff)); }
+.player-control.is-on { color: var(--p-cyan, #5cc8ff); }
 .player-control.primary-play { color: #fff; }
 .player-control.primary-play svg { fill: currentColor; }
 .player-timecode {
@@ -739,7 +739,7 @@ html.theme-light .plat-macos .win-main {
   transition: height .16s var(--motion-glide), background-color .16s ease;
 }
 .desktop-seek-buffer { position: absolute; height: 100%; background: rgb(255 255 255 / .24); }
-.desktop-seek-played { position: absolute; height: 100%; background: var(--dyn-video-accent, var(--p-accent, #ff6e66)); border-radius: inherit; transition: background-color .16s ease; }
+.desktop-seek-played { position: absolute; height: 100%; background: var(--p-accent, #ff6e66); border-radius: inherit; transition: background-color .16s ease; }
 .desktop-seek-thumb {
   pointer-events: none; position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%;
   background: #fff; transform: translate(-50%, -50%) scale(0);
