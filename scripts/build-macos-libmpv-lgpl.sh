@@ -293,11 +293,27 @@ ninja -C "$WORK/build-libplacebo" -j"$NPROC" install
 echo "=== [8/8] Building shared libmpv ${MPV_VER} (${ARCH}, strictly LGPLv2.1+) ==="
 fetch_and_verify "$MPV_URL" "$MPV_SHA" "$SRC/mpv.tar.gz"
 tar -xzf "$SRC/mpv.tar.gz" -C "$SRC"
-MPV_LINK_ARGS="['-arch','${ARCH}','-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}','-isysroot','${SDKROOT}','-lc++','-Wl,-dead_strip_dylibs','-framework','Foundation','-framework','CoreFoundation','-framework','CoreServices','-framework','CoreText','-framework','ApplicationServices','-framework','VideoToolbox','-framework','CoreVideo','-framework','CoreMedia','-framework','AudioToolbox','-framework','CoreAudio','-framework','AudioUnit','-framework','Security']"
+# mpv 0.41.0 gates osdep/utils-mac.c (cfstr_from_cstr / cfstr_get_cstr) under cocoa,
+# while coreaudio (ao_coreaudio_utils.c / ao_coreaudio_properties.c) requires them
+# even with -Dcocoa=disabled. Move osdep/utils-mac.c to the unconditional darwin block.
+python3 - "$SRC/mpv-${MPV_VER}/meson.build" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+src = p.read_text(encoding="utf-8")
+old_darwin = "if darwin\n    path_source = files('osdep/path-darwin.c')\n    timer_source = files('osdep/timer-darwin.c')\nendif"
+new_darwin = "if darwin\n    path_source = files('osdep/path-darwin.c')\n    timer_source = files('osdep/timer-darwin.c')\n    sources += files('osdep/utils-mac.c')\nendif"
+old_cocoa = "    sources += files('osdep/language-mac.c',\n                     'osdep/utils-mac.c',\n"
+new_cocoa = "    sources += files('osdep/language-mac.c',\n"
+assert src.count(old_darwin) == 1, "expected darwin osdep block in mpv meson.build"
+assert src.count(old_cocoa) == 1, "expected cocoa utils-mac.c entry in mpv meson.build"
+p.write_text(src.replace(old_darwin, new_darwin, 1).replace(old_cocoa, new_cocoa, 1), encoding="utf-8")
+PY
+MPV_LINK_ARGS="['-arch','${ARCH}','-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}','-isysroot','${SDKROOT}','-lc++','-Wl,-undefined,error','-Wl,-dead_strip_dylibs','-framework','Foundation','-framework','CoreFoundation','-framework','CoreServices','-framework','CoreText','-framework','ApplicationServices','-framework','VideoToolbox','-framework','CoreVideo','-framework','CoreMedia','-framework','AudioToolbox','-framework','CoreAudio','-framework','AudioUnit','-framework','Security']"
 "$MESON_BIN" setup "$WORK/build-mpv" "$SRC/mpv-${MPV_VER}" \
   "$MESON_MACHINE_FLAG" "$MESON_MACHINE_FILE" \
   --buildtype=release \
   --auto-features=disabled \
+  -Db_lundef=true \
   -Ddefault_library=shared \
   -Dlibmpv=true \
   -Dgpl=false \
