@@ -4,13 +4,12 @@
 use super::super::manifest::{
     decode_package_input, is_safe_id, semver_gt, validate_package, MAX_PACKAGE_JSON_BYTES,
 };
-use super::super::runtime::invoke_source;
+use super::super::runtime::invoke_source_init;
 use super::super::store::{
     code_sha256_hex, CatalogSourceRecord, InstalledSourceSummary, SourceStore,
 };
 use super::super::verify::verify_package;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -841,7 +840,7 @@ pub(crate) async fn import_source_package_local(
     }
 
     let sig_info = verify_package(&pkg, store.allow_untrusted())?;
-    invoke_source(store.clone(), Arc::clone(&pkg), "init", json!({}), Some(6)).await?;
+    invoke_source_init(store.clone(), Arc::clone(&pkg), true).await?;
     let prev_active = store.snapshot().active_source_id;
     let summary = store.install(pkg, sig_info, activate_if_none)?;
     if apply_runtime_side_effects {
