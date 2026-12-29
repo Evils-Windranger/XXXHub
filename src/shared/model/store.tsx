@@ -161,7 +161,10 @@ export const ACTION_TOAST_SLOT = "playback-hint";
 /** 观看记录：看到第几集、第几秒（`dur` 用来判断是否已看完） */
 export type WatchProgress = { id: number; ep: number; t: number; dur: number; at: number };
 
+export type AutoplayMode = "off" | "series" | "playlist";
+
 type Persist = GuestData & {
+  autoplayMode: AutoplayMode;
   muted: boolean;
   muteOnStartup: boolean;
   volume: number;
@@ -205,6 +208,7 @@ const DEFAULTS: Persist = {
   muted: true, muteOnStartup: true, volume: 0.7, playbackRate: DEFAULT_PLAYBACK_RATE, searchHist: [], swipeEp: true, preferHevc: true,
   balanceVolume: false, fsIdleSecs: 3, startupTab: "home", ambientGlow: false, enhanceMode: "off", enhanceStrength: "standard",
   idleControlsTransparency: 60,
+  autoplayMode: "series",
   skipIntroSecs: 0, skipOutroSecs: 0, hlsAdFilter: false, holdSlowEnabled: false, hiddenPlaybackButtons: [], oledGuard: false,
 };
 
@@ -358,6 +362,7 @@ function loadPersistWithMeta(): LoadedPersist {
       enhanceStrength,
       skipIntroSecs,
       skipOutroSecs,
+      autoplayMode: p.autoplayMode === "off" || p.autoplayMode === "playlist" ? p.autoplayMode : "series",
       hlsAdFilter,
       holdSlowEnabled,
       hiddenPlaybackButtons,
@@ -496,6 +501,7 @@ type Store = {
   enhanceStrength: EnhanceStrength; setEnhanceStrength: (strength: EnhanceStrength) => void;
   skipIntroSecs: number; setSkipIntroSecs: (secs: number) => void;
   skipOutroSecs: number; setSkipOutroSecs: (secs: number) => void;
+  autoplayMode: AutoplayMode; setAutoplayMode: (mode: AutoplayMode) => void;
   hlsAdFilter: boolean; setHlsAdFilter: (on: boolean) => void;
   holdSlowEnabled: boolean; setHoldSlowEnabled: (on: boolean) => void;
   hiddenPlaybackButtons: PlaybackButton[]; setHiddenPlaybackButtons: (buttons: PlaybackButton[]) => void;
@@ -633,6 +639,7 @@ export type PreferencesState = Pick<
   | "enhanceStrength" | "setEnhanceStrength"
   | "skipIntroSecs" | "setSkipIntroSecs"
   | "skipOutroSecs" | "setSkipOutroSecs"
+  | "autoplayMode" | "setAutoplayMode"
   | "hlsAdFilter" | "setHlsAdFilter"
   | "holdSlowEnabled" | "setHoldSlowEnabled"
   | "hiddenPlaybackButtons" | "setHiddenPlaybackButtons"
@@ -1622,6 +1629,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setSkipOutroSecs = useCallback((secs: number) => {
     setP((s) => ({ ...s, skipOutroSecs: clampSkipSecs(secs) }));
   }, []);
+  const setAutoplayMode = useCallback((autoplayMode: AutoplayMode) => {
+    setP((s) => s.autoplayMode === autoplayMode ? s : { ...s, autoplayMode });
+  }, []);
   const setHlsAdFilter = useCallback((on: boolean) => {
     setP((s) => ({ ...s, hlsAdFilter: on }));
     // Rust 侧不持久化该开关，默认关闭；把手势之外的每次变更都同步到媒体层。
@@ -1724,6 +1734,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     enhanceStrength: p.enhanceStrength, setEnhanceStrength,
     skipIntroSecs: p.skipIntroSecs, setSkipIntroSecs,
     skipOutroSecs: p.skipOutroSecs, setSkipOutroSecs,
+    autoplayMode: p.autoplayMode, setAutoplayMode,
     hlsAdFilter: p.hlsAdFilter, setHlsAdFilter,
     holdSlowEnabled: p.holdSlowEnabled, setHoldSlowEnabled,
     hiddenPlaybackButtons: p.hiddenPlaybackButtons, setHiddenPlaybackButtons,
@@ -1756,6 +1767,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     p.enhanceStrength, setEnhanceStrength,
     p.skipIntroSecs, setSkipIntroSecs,
     p.skipOutroSecs, setSkipOutroSecs,
+    p.autoplayMode, setAutoplayMode,
     p.hlsAdFilter, setHlsAdFilter,
     p.holdSlowEnabled, setHoldSlowEnabled,
     p.hiddenPlaybackButtons, setHiddenPlaybackButtons,

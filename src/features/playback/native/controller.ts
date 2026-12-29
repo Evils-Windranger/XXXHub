@@ -1,5 +1,5 @@
 import type { VideoHandle, VideoSurfaceProps } from "../VideoSurface";
-import { consumeSleepTimerEpisodeEnd, SLEEP_TIMER_FIRED_EVENT } from "../../../shared/model/sleepTimer";
+import { consumeExpiredSleepTimer, consumeSleepTimerEpisodeEnd, SLEEP_TIMER_FIRED_EVENT } from "../../../shared/model/sleepTimer";
 import { clearDesktopVideoDimensions, reportDesktopVideoDimensions } from "../../../shared/model/portraitDock";
 import { isAndroid } from "../../../shared/api/api";
 import { isNativePipActive, subscribeNativePip } from "../nativePip";
@@ -55,7 +55,8 @@ export function startNative(
     }
   };
   const play = () => {
-    if (clock.ended) { clock.ended = false; reachedEnd = false; sentPlay = false; }
+    reachedEnd = false;
+    if (clock.ended) { clock.ended = false; sentPlay = false; }
     wanted = true;
     applyPlay();
   };
@@ -131,8 +132,8 @@ export function startNative(
     sentPlay = false;
     wanted = false;
     event("ended");
-    if (consumeSleepTimerEpisodeEnd()) read().onPause?.();
-    else read().onEnded?.();
+    read().onPause?.();
+    if (!consumeExpiredSleepTimer() && !consumeSleepTimerEpisodeEnd()) read().onEnded?.();
   };
   const sync = (next: Clock) => {
     const p = read();
@@ -201,7 +202,9 @@ export function startNative(
       poll = window.setTimeout(tick, interval);
     }
   };
-  window.addEventListener(SLEEP_TIMER_FIRED_EVENT, pause);
+  // Ignore a late native "ended" snapshot after the sleep timer has stopped playback.
+  const sleep = () => { reachedEnd = true; pause(); };
+  window.addEventListener(SLEEP_TIMER_FIRED_EVENT, sleep);
   document.addEventListener("visibilitychange", applyPlay);
   initial.onWaiting?.();
   setVolume(volume); setRate(rate); applyPlay();
@@ -216,7 +219,7 @@ export function startNative(
       initial.remember(clock.time, wanted);
       stopped = true;
       window.clearTimeout(poll);
-      window.removeEventListener(SLEEP_TIMER_FIRED_EVENT, pause);
+      window.removeEventListener(SLEEP_TIMER_FIRED_EVENT, sleep);
       document.removeEventListener("visibilitychange", applyPlay);
       stopRendering(); unbind(); unpip(); unsubEngine();
       clearDesktopVideoDimensions(owner);

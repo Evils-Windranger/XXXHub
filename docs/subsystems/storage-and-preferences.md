@@ -225,6 +225,10 @@
   effect 重置——步切换时 effect 晚 flush 会吞掉切换后已按的键。
 - 语言包坚持官方单一信任源：不提供任何第三方本地文件或外部 URL 导入接口；`i18n_read_pack` 必须对照 `installed.json` 记录的 `fileSha256` 及 `hghubx-i18n-pack/v2` 语义键 Schema 校验磁盘内容，拒绝未登记、旧版格式或被篡改的文件；`i18n_fetch_registry` 在无本地缓存且联网失败时必须报错并展示重试入口，不得伪造空列表；`<app_data_dir>/i18n/v2/`、`hghubx_locale` 与 `hghubx_locale_bar_dismissed_v1` 免疫 `cache_clear`。
 
+## 标准版连播偏好
+
+`hghubx_app_v1.autoplayMode` 为本机偏好，`off`、`series`、`playlist` 分别表示播完暂停、仅同剧、连续播放。旧配置或未知值回退到 `series`。不改局域网同步协议或 TV 存储键；取消本次跨视频切换不写入持久化偏好。
+
 ## 验证命令
 
 ```sh

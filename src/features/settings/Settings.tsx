@@ -37,6 +37,7 @@ import { requestAndroidNotificationPermission } from "../playback/mediaSession";
 import { isNativePipSupported } from "../playback/nativePip";
 import { PLAYBACK_RATES } from "../playback/playbackRates";
 import { PictureEnhanceSetting } from "../playback/PictureEnhanceSetting";
+import { AutoplaySetting } from "../playback/AutoplaySetting";
 import SkipIntroOutroSetting from "./SkipIntroOutroSetting";
 import SleepTimerSetting from "./SleepTimerSetting";
 import DanmakuSettings from "../danmaku/DanmakuSettings";
@@ -946,6 +947,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
               </div>
               <Toggle desktop on={preferHevc} onChange={setPreferHevc} label={tr("feed.preferHd")} />
             </div>
+            <AutoplaySetting />
             <EngineChoice />
             <div className="ios-settings-row">
               <span className="ios-setting-icon"><IHeadphones size={16} /></span>

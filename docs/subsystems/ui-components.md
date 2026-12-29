@@ -14,6 +14,8 @@
 | 加载、空态、错误、提示与进度 | [`Loader`](../../src/shared/ui/ios/effects.tsx) 或共享骨架屏负责加载；[`Empty`、`ToastHost`](../../src/shared/ui/ui.tsx) 负责空态和反馈；线路或站点恢复复用 [`ErrorRecoveryActions`](../../src/shared/ui/ErrorRecoveryActions.tsx)。播放器缓冲及传输进度沿用各自的 [`BufferingIndicator`](../../src/features/playback/BufferingIndicator.tsx) 和 [`SourceTransferProgressCard`](../../src/shared/ui/SourceTransferProgressCard.tsx)。 |
 | 其他业务组合 | 标签、导航、媒体控制等优先复用现有同类组件，例如 [`ContentTags`](../../src/shared/ui/ContentTags.tsx) 与 [`TagBlockMenu`](../../src/shared/ui/TagBlockMenu.tsx)。跨功能复用的基础行为放入 `src/shared/ui/`，不反向依赖业务页面。 |
 
+- 自动连播共用 [AutoplaySetting](../../src/features/playback/AutoplaySetting.tsx) 与分段控件，沿用播放设置抽屉和设置列表的行样式。主控栏不另加常驻按钮；片尾提示提供单次取消。
+
 ## 平台和评审规则
 
 - 标准版共享语义组件和主题变量，主题与端形态差异在组件或样式层处理，不在页面硬编码颜色、复制组件外观。经典风格深色采用深邃冷曜石影院色调（纯实色页面舞台、冷灰阶表面与克制阴影），浅色采用清爽中性冷白工作室表面，沿用原有珊瑚红品牌强调色与 4 标签底栏架构；主操作按钮禁用态（非 `aria-busy`）走不透明低对比度实体样式确保深浅色文字可读，经典开关隐藏拇指内装饰符号（Android 选用 Material 3 时仍保留 MD3 勾选图标与状态层）；经典移动端悬浮底栏、顶部源切换胶囊、分类快捷胶囊与「我的」顶栏双联胶囊统一采用「通透冰晶」液态玻璃材质（非视频浏览页全平台启用低不透明度磨砂折射、斜向镜面光泽与双层顶底高光棱边，首页硬件视频流与拖拽态仍停用 `backdrop-filter` 改用高透烟熏玻璃底与双层棱边防视频回读发热）；非视频浏览页经典底栏支持双岛分离自动缩小（列表下滑或向下轻扫底栏时平滑收拢为左下当前页 52px 玻璃圆球与右下独立搜索玻璃圆球，上滑、回顶、点击圆球或键盘聚焦即刻弹回展开，Android MD3 与折叠屏 Duo 竖栏保持各自原生导航行为）。Android 经典默认与原生 Material 3 切换及 WebView 降级见[平台壳](platform-shells.md)。

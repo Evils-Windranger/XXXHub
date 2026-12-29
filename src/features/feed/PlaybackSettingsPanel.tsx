@@ -19,6 +19,7 @@ import {
 } from "../../shared/model/sleepTimer";
 import { VIDEO_FITS, videoFitLabel, type VideoFit } from "../playback/videoFit";
 import type { ResolvedQualityOption } from "../playback/qualityPolicy";
+import { AutoplaySetting } from "../playback/AutoplaySetting";
 import { PLAYBACK_RATES } from "../playback/playbackRates";
 import { LanHandoffIcon } from "../settings/lan/lanIcons";
 
@@ -37,6 +38,7 @@ type QuickTile = {
 
 export type PlaybackSettingsPanelProps = {
   tracks?: ReactNode;
+  showAutoplay?: boolean;
   rate: number;
   onRate: (rate: number) => void;
   preferHevc: boolean;
@@ -78,7 +80,7 @@ export type PlaybackSettingsPanelProps = {
 };
 
 export function PlaybackSettingsPanel({
-  tracks, rate, onRate, preferHevc, onPreferHevc, qualityOptions, activeQualityId = null, onSelectQuality, videoFit, onVideoFit,
+  tracks, showAutoplay = false, rate, onRate, preferHevc, onPreferHevc, qualityOptions, activeQualityId = null, onSelectQuality, videoFit, onVideoFit,
   hasMedia = true, playbackDisabled = false,
   muted = false, onToggleMuted, onLock,
   collected = false, collectPending = false, onFav,
@@ -288,6 +290,7 @@ export function PlaybackSettingsPanel({
               ))}
             </SegmentedControl>
           </div>
+          {showAutoplay && <AutoplaySetting inPlayer />}
           {tracks}
           <div className="ios-settings-row playback-setting-row playback-setting-rate-row">
             <span className="ios-setting-icon"><IClock size={16} /></span>

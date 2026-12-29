@@ -191,7 +191,7 @@
   原生 `MediaError.code = 4` 只表示资源未能加载，不断定编码不受支持；`MEDIA_CODEC` 保留给 hls.js 明确报告的编码错误。
   手动重试走同一个 `useProxyPlaybackRecovery` 路径。
 - 「平衡音量」（`balanceVolume.ts`，`hghubx_app_v1.balanceVolume`，默认 `false`）：在支持 MSE + Web Audio 的桌面端（Windows WebView2、macOS WKWebView、Chromium Linux）与移动端（Android、HarmonyOS）设置页展示入口并应用于 Feed 与图文内嵌 `Player`（排除 iOS 原生 AVPlayer 与 Linux WebKitGTK，且运行期 `setBalanceVolume` 同步按 `isBalanceVolumeSupported()` 兜底标记 `unsupported`）；共享 `AudioContext` 使用 `latencyHint: "playback"` 并按 `(AudioContext, video)` 缓存复用 `MediaElementAudioSourceNode`，首次有效手势（`pointerdown`/`click`/`keydown`/`touchend`，在 `AudioContext` 进入 `running` 前保持监听）解锁后挂接输入侧原始 RMS 分析（100ms 采样周期、保持等效平滑时间常数）、扣除 `video.volume` 偏移的慢速 AGC 与峰值限幅器（生产音频图由 `limiter` 直连 `wet`，不串联测试专用的 `outputAnalyser`；仅在调用 `getBalanceVolumeMetrics()` 或存在测试探针标记时才按需从 `limiter` 旁路挂接 `outputAnalyser`）；关闭时在 200ms 交叉淡出后断开湿声支路（含已挂接的旁路 `outputAnalyser`，同元素重新开启时重连）；`<VideoSurface>` 卸载时调用 `disposeBalanceVolume(video)`：仅在 `<video>` 实际脱离 DOM（`!video.isConnected`）时销毁链并清除定时器、解绑全部 5 个媒体事件监听与 `.disconnect()` 全部已创建节点（6 个核心节点及按需创建的 `outputAnalyser`），在 StrictMode 模拟清理期（元素仍在 DOM）保留干声通路不静音；切换音量/静音（`volumechange`）、重新挂接或切源（`loadstart` 重置增益与统计）后等待 180ms 缓冲区稳定再采样，缓冲态（`readyState < 3`）跳过 `tick()`；跨源无 CORS 源不挂接 `MediaElementAudioSourceNode`（标记 `unsupported`），页面失活、暂停、等待可读源或未挂接即退出/关闭时均调度 `scheduleContextIdleCheck` 在无在播元素时挂起 `AudioContext`。
-- 自定义「跳过片头 / 跳过片尾」（仅在设置页 [`SkipIntroOutroSetting.tsx`](../../src/features/settings/SkipIntroOutroSetting.tsx) 与 TV 端 [`src/tv/SettingsPage.tsx`](../../src/tv/SettingsPage.tsx) 调整，分别持久化于 `hghubx_app_v1` 与 `hghubx_tv_playback_v1` 的 `skipIntroSecs` / `skipOutroSecs`，范围 `0–600` 秒、默认 `0`）：标准版 `Feed` 通过 `VideoSurface` 的 `skipTiming`（单集/末集 `"intro"`，有下一集 `"both"`）驱动，TV 端由 [`src/tv/PlayerPage.tsx`](../../src/tv/PlayerPage.tsx) 驱动；历史续播、代理/切页恢复或用户手动拖动优先于自动跳过，且仅在总时长至少比跳过区间多 15 秒时触发；无下一集时片尾跳过不提前中断播放（TV 端片尾跳过还需同时开启「作品内自动续集」`autoplayNext`）；到达片尾窗口时先展示 5 秒可取消倒计时提示（支持「取消」或「立即下一集」，TV 端按返回键也可直接取消；暂停、拖动或失活时自动取消倒计时），取消后本集不再重复触发。
+- 自定义「跳过片头 / 跳过片尾」（仅在设置页 [`SkipIntroOutroSetting.tsx`](../../src/features/settings/SkipIntroOutroSetting.tsx) 与 TV 端 [`src/tv/SettingsPage.tsx`](../../src/tv/SettingsPage.tsx) 调整，分别持久化于 `hghubx_app_v1` 与 `hghubx_tv_playback_v1` 的 `skipIntroSecs` / `skipOutroSecs`，范围 `0–600` 秒、默认 `0`）：标准版 `Feed` 通过 `VideoSurface` 的 `skipTiming`（单集/末集 `"intro"`，有下一集且启用自动连播时 `"both"`）驱动，TV 端由 [`src/tv/PlayerPage.tsx`](../../src/tv/PlayerPage.tsx) 驱动；历史续播、代理/切页恢复或用户手动拖动优先于自动跳过，且仅在总时长至少比跳过区间多 15 秒时触发；无下一集时片尾跳过不提前中断播放（TV 端片尾跳过还需同时开启「作品内自动续集」`autoplayNext`）；到达片尾窗口时先展示 5 秒可取消倒计时提示（支持「取消」或「立即下一集」，TV 端按返回键也可直接取消；暂停、拖动或失活时自动取消倒计时），取消后本集不再重复触发。
 - 「定时退出」（[`sleepTimer.ts`](../../src/shared/model/sleepTimer.ts)、[`SleepTimerHost.tsx`](../../src/shared/ui/SleepTimerHost.tsx)、[`SleepTimerSetting.tsx`](../../src/features/settings/SleepTimerSetting.tsx)）：纯外部状态 store（不依赖 `store.tsx`，标准版与 TV 版共用），支持关闭、「播完当前集」、15/30/45/60/90 分钟预设、1–480 分钟自定义时长与运行时一键 `+15 分钟` 延长；桌面播控条（[`PlayerControls.tsx`](../../src/features/playback/PlayerControls.tsx)）、移动端「更多」面板（[`PlaybackSettingsPanel.tsx`](../../src/features/feed/PlaybackSettingsPanel.tsx)）、标准版设置页「播放」分组及 TV 端「播放选项 / 设置 → 播放」均提供统一入口。倒计时使用墙钟 `endsAt`（关闭时零定时器），剩 30 秒发出轻提示；「播完当前集」在 `VideoSurface`（含片尾跳过与近片尾兜底）及 TV `PlayerPage` 切集前经 `consumeSleepTimerEpisodeEnd()` 拦截，暂停播放且不自动跳下一集。到点后立即经 `hg:sleep-timer-fired` 暂停全部 `<video>`/`<audio>`、清除播放意图并停止 HLS 加载、预留 260ms 落盘观看进度：桌面三端（Windows / macOS / Linux）调用 [`exitApp()`](../../src/shared/lib/appLifecycle.ts) 退出应用，Android / Android TV 经 `exitApp()` 安全退回后台（避免 `finishAffinity` 延迟终止进程导致闪退）；依不变量 14 注明底层限制：iOS 与 HarmonyOS 受系统应用生命周期规范限制不允许应用主动终止进程，到点后统一暂停播放、停载并弹出提示。
 - 「OLED 防烧屏」（[`OledBurnInGuard.tsx`](../../src/shared/ui/OledBurnInGuard.tsx)，默认关闭）：保留静态
   界面位移与待机暗屏；暂停/静止时，标准版在无操作 3 分钟后、TV 版在 2 分钟后开启暗屏遮罩（TV 版文案使用 `tv.pressAnyKeyToWake`）。
@@ -226,6 +226,18 @@
 
 - 「设置 → 诊断与日志 → 播放诊断日志」是统一入口。一次导出保留启用期间的源调用和取页阶段（见 [视频源插件](source-plugins.md)）、媒体代理结果、播放器开始加载、首帧数据、起播、缓冲和恢复事件。取页耗时与首帧／起播耗时分开，诊断不额外发起请求、不改变任何失败恢复。
 - 只记录脱敏编号、阶段、状态、时间、可观察到的缓存与失败类别，不记录实际播放地址、请求内容或凭据。前端最多一批写入在途，后端写入有队列与单条大小上限；记录因积压、超限而丢弃，或跨 IPC 写入未获确认时，下次成功写入会注明数量。落盘换卷和导出保留各自上限（见 [存储与偏好](storage-and-preferences.md)）。
+
+## 标准版自动连播
+
+播放器「更多」和「设置 → 播放」共用[自动连播选项](../../src/features/playback/AutoplaySetting.tsx)。此偏好只决定视频列表的自动行为，不改变手动选集、上下滑、媒体键、图文分段或独立 TV 版的连播开关。
+
+| 模式 | 同剧还有分集 | 单集或末集 |
+|---|---|---|
+| 播完暂停 | 保留当前集，暂不跳片尾、不为下一集预热 | 停在当前视频 |
+| 仅同剧（默认） | 按服务器的分集顺序续播 | 停止，保留原有下一季手动入口 |
+| 连续播放 | 优先续播同剧 | 按当前列表播放下一部，到末尾停止 |
+
+[播放表面](../../src/features/playback/VideoSurface.tsx)把片尾跳过、接近末尾的兼容回调与原生结束事件合并处理，先检查定时器，再通知页面。定时器到期或「播完当前集」拦截后，不得因第二次结束事件自动换条。自然结束时清除当前媒体的续播意图，避免窗口恢复时重播；手动播放和新媒体仍能正常起播。关闭连播不清空原有片头、片尾秒数。
 
 ## 验证命令
 

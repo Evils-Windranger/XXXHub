@@ -285,6 +285,7 @@
 | 2026-12-28 | 分组同步边界 | 电视只选置顶仍收到备注，编辑期间同步的新组可能丢失 | 全量快照缺少按端裁剪，旧草稿覆盖当前归属 | 请求与响应均按会话裁剪，单源保存只合并用户增删 | `src-tauri/src/source/lan/sync.rs`、`src/features/settings/SourceOrganizationPanel.tsx` |
 | 2026-12-29 | 启动器图标边缘 | Windows 启动器放大后圆角有杂色边 | 原 16、32 像素图含极低透明度纯白像素，旧式移动图标还可能重复留边 | 先按目标尺寸渲染不透明原稿，再按平台裁切；系统负责遮罩时不预烘圆角 | `scripts/generate-launcher-icons.mjs`、`scripts/icon-png.mjs` |
 | 2026-12-29 | 原生内核仅限 MP4 与硬编软解割裂 | 桌面 `libmpv` 与 Android `Media3` 仅接管直放 MP4（拒绝 MKV/HLS/FLV），桌面固定 `hwdec=no` 且前端仍按 WebView 探测拦截 HEVC | `mpv.rs` 硬编码 `demuxer-lavf-format=mov` 与 `hwdec=no`，`stream.rs` 仅放行 `ftyp` 魔数，回环租约仅支持 `/seg`，`canDecodeHevc()` 未感知原生能力 | 通过 `native_player_capabilities` 与多协议会话租约（`/seg`、`/hls` 令牌改写、`/flv`）统一接管直放/HLS/FLV，移除 MP4 专属限制并补齐运行期 `auto`/`hw-copy`/`sw` 硬软解热切与统计浮层 | `src-tauri/src/native_player/`、`src-tauri/src/ios_media_http.rs`、`src-tauri/android/NativePlayerBridge.kt`、`src/features/playback/native/`（常驻回归待核实） |
+| 2026-12-29 | 列表连播 | 片尾补偿和原生结束可能先后要求翻页 | 切条动画异步提交，期间仍指向原视频 | 共用一次结束闸门，定时器优先，自动翻页直接提交，结束后清除续播意图 | `src/features/playback/VideoSurface.tsx`、`src/features/feed/useFeedViewport.ts` |
 
 新回归的追加方式：
 
