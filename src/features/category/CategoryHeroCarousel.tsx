@@ -191,6 +191,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
   };
 
   const epLabel = cardEpisodeLabel(activeItem);
+  const summary = typeof activeItem.description === "string" ? activeItem.description.trim() : "";
   const channelLabel = showChannelLabel ? activeSlide.channelLabel.trim() : "";
   const normalizedChannel = channelLabel.toLowerCase();
   const displayTags = (activeItem.tags ?? [])
@@ -220,7 +221,6 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
       data-tab-swipe-ignore=""
       onKeyDown={onHeroKeyDown}
     >
-      <div className="category-hero-ambient" aria-hidden="true" />
       <div
         ref={stageRef}
         className="category-hero-stage"
@@ -310,7 +310,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
           onClick={() => onOpenSlide(activeSlide)}
           className="category-hero-title"
         >
-          <span className="truncate">{activeItem.title}</span>
+          <span className="category-hero-name">{activeItem.title}</span>
         </Button>
         {hasSub && (
           <div className="category-hero-sub">
@@ -319,6 +319,9 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
             {epLabel && displayTags.length > 0 ? <span aria-hidden="true">·</span> : null}
             {displayTags.length > 0 ? <span className="truncate">{displayTags.join(" · ")}</span> : null}
           </div>
+        )}
+        {summary && summary !== activeItem.title.trim() && (
+          <p className="category-hero-summary">{summary}</p>
         )}
         {count > 1 && (
           <div className="category-hero-dots" role="group" aria-label={tr("category.discover")}>

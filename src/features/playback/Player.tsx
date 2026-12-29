@@ -374,7 +374,7 @@ export default function Player({
             <div role="alert" className="absolute left-2 top-2 right-2 z-30 max-w-[min(360px,calc(100%-16px))] rounded-xl bg-black/88 px-3 py-2 text-[12px] leading-snug text-red-300 border border-white/15">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="break-all flex-1 min-w-0">{errMsg}</span>
-                <Button onClick={retry} disabled={!active} className="shrink-0 min-h-8 px-3 rounded-full bg-white text-[#191919] text-[12px] font-semibold pressable">{tr("common.retry")}</Button>
+                <Button onClick={retry} disabled={!active} className="shrink-0 min-h-8 px-3 bg-white text-[#191919] text-[12px] font-semibold pressable">{tr("common.retry")}</Button>
               </div>
               <ErrorRecoveryActions variant="overlay" compact disabled={!active} error={errMsg} onRetry={retry} className="mt-2 justify-start" />
             </div>

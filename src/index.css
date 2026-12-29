@@ -265,11 +265,11 @@ input[type="range"].hg-range::-webkit-slider-thumb { -webkit-appearance: none; w
 
 .win-sidebar { width: 224px; flex: none; background: var(--p-canvas); display: flex; flex-direction: column; }
 .win-sidebar.is-compact { width: 80px; }
-.win-sidebar-inner { display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 14px; height: 100%; }
+.win-sidebar-inner { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 16px; height: 100%; }
 .win-source-pill {
-  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 11px; width: 100%; min-width: 0;
+  display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 11px; width: 100%; min-width: 0;
   border: 1px solid var(--ios-edge); background: var(--p-s1); color: var(--p-on);
-  border-radius: 12px; font-size: 13.5px; font-weight: var(--hg-fw-600, 600);
+  border-radius: 12px; font-size: 14px; font-weight: var(--hg-fw-600, 600);
   box-shadow: none;
   transition: background-color .15s ease, border-color .15s ease;
 }
@@ -277,26 +277,35 @@ input[type="range"].hg-range::-webkit-slider-thumb { -webkit-appearance: none; w
 .win-source-chevron { color: var(--p-mut); }
 .win-search-launch {
   position: relative; overflow: hidden;
-  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 11px;
+  display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 11px;
   border: 1px solid var(--ios-edge); background: var(--p-s1); color: var(--p-mut);
-  border-radius: 12px; font-size: 13.5px;
+  border-radius: 12px; font-size: 14px;
   box-shadow: none;
   transition: background-color .15s ease, color .15s ease, border-color .15s ease;
 }
-html.theme-light .win-search-launch { box-shadow: var(--control-shadow); }
 .win-search-launch:hover { background: var(--p-s2); color: var(--p-on); border-color: var(--p-s4); }
 .win-search-launch.is-ancestor { background: color-mix(in srgb, var(--p-s1) 66%, transparent); color: var(--p-on); border-color: var(--ios-edge); }
-.win-search-launch.is-selected { background: var(--p-s1); color: var(--p-primary); font-weight: var(--hg-fw-600, 600); border-color: var(--ios-edge); box-shadow: var(--control-shadow); }
-.win-nav-items { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.win-search-launch.is-selected { background: var(--p-s1); color: var(--p-primary); font-weight: var(--hg-fw-600, 600); border-color: var(--ios-edge); box-shadow: none; }
+.win-nav-items { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .win-nav-item {
-  display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 11px; border: 1px solid transparent;
-  background: transparent; color: var(--p-mut); border-radius: 12px; font-size: 13.5px; position: relative;
+  display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 11px; border: 1px solid transparent;
+  background: transparent; color: var(--p-mut); border-radius: 12px; font-size: 14px; position: relative;
   transition: background-color .15s ease, color .15s ease, border-color .15s ease;
 }
 .win-nav-item:hover { background: var(--p-hover); color: var(--p-on); }
 .win-nav-item.is-ancestor { background: color-mix(in srgb, var(--p-s1) 66%, transparent); color: var(--p-on); }
-.win-nav-item.is-selected { background: var(--p-s1); border-color: var(--ios-edge); color: var(--p-primary); font-weight: var(--hg-fw-600, 600); box-shadow: var(--control-shadow); }
+.win-nav-item.is-selected { background: var(--p-s1); border-color: var(--ios-edge); color: var(--p-primary); font-weight: var(--hg-fw-600, 600); box-shadow: none; }
 .win-nav-item.is-selected:hover { background: var(--p-s1); color: var(--p-primary); }
+.win-nav-item.is-selected::before,
+.win-search-launch.is-selected::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 3px;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--p-accent);
+}
 .win-nav-copy { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .win-nav-key {
   min-width: 20px; text-align: center;

@@ -618,7 +618,7 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
         </div>
       )}
 
-      <div ref={scrollRef} className={`flex-1 scroll-y ${isMobile ? "pb-24" : "pb-8"} pt-1`} onScroll={handleCategoryScroll}>
+      <div ref={scrollRef} className={`ios-category-shelves flex-1 scroll-y ${isMobile ? "pb-24" : "pb-8"} pt-1`} onScroll={handleCategoryScroll}>
         {(hero.slides.length >= MIN_HERO_SLIDES || heroLoading) && (
           <CategoryHeroCarousel
             slides={hero.slides}
@@ -629,28 +629,25 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
         )}
 
         {hasShortcuts && (
-          <CollectionLinks className="ios-category-links mb-5" data-count={shortcutCount}>
+          <CollectionLinks className="ios-category-links mb-6" data-count={shortcutCount}>
             {mergedEntries.inlineCategories.map((entry, idx) => {
               const fallbackIcon = entry.fromRuntime ? IFilm : idx === 0 ? IClock : IStar;
               const EntryIcon = resolveCatalogIcon(entry.icon, fallbackIcon);
               return (
-                <CollectionLink key={entry.id} icon={<EntryIcon size={15} />} title={entry.label}
+                <CollectionLink key={entry.id} icon={<EntryIcon size={16} strokeWidth={1.8} />} title={entry.label}
                   onClick={() => push({ kind: "channel", cate: entry.id, name: entry.label })} />
               );
             })}
-            {mergedEntries.inlineCategories.length > 0 && (capabilities.catalog.topics || capabilities.catalog.tags || capabilities.catalog.authors) && (
-              <span className="ios-category-links-sep" aria-hidden="true" />
-            )}
             {capabilities.catalog.topics && (
-              <CollectionLink icon={<ILayers size={15} />} title={tr("common.collections")}
+              <CollectionLink icon={<ILayers size={16} strokeWidth={1.8} />} title={tr("common.collections")}
                 onClick={() => push({ kind: "topics" })} />
             )}
             {capabilities.catalog.tags && (
-              <CollectionLink icon={<ITag size={15} />} title={tr("common.tags")}
+              <CollectionLink icon={<ITag size={16} strokeWidth={1.8} />} title={tr("common.tags")}
                 onClick={() => push({ kind: "tags" })} />
             )}
             {capabilities.catalog.authors && (
-              <CollectionLink icon={<IUser size={15} />} title={tr("authors.authors")}
+              <CollectionLink icon={<IUser size={16} strokeWidth={1.8} />} title={tr("authors.authors")}
                 onClick={() => push({ kind: "authors" })} />
             )}
           </CollectionLinks>

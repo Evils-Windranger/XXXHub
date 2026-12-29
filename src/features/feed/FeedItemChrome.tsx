@@ -44,7 +44,7 @@ export function FeedEmpty({ active, onBack }: { active: boolean; onBack?: () => 
   return <div className="absolute inset-0 bg-black flex flex-col items-center justify-center gap-3" inert={!active || undefined} aria-hidden={!active || undefined}>
     <span className="text-[14px] text-white/70">{tr("feed.noPlayableItemsInCurrentList")}</span>
     <PreferenceStorageNotice className="mx-4 max-w-sm" />
-    {onBack && <Button onClick={onBack} className="min-h-11 rounded-full bg-white/10 px-5 text-white">{tr("common.back")}</Button>}
+    {onBack && <Button onClick={onBack} className="min-h-11 bg-white/10 px-5 text-white">{tr("common.back")}</Button>}
   </div>;
 }
 
@@ -55,7 +55,7 @@ export function FeedTagGatePending({ active, error, recoveryKey, onRetry }: {
     inert={!active || undefined} aria-hidden={!active || undefined}>
     {error ? <>
       <span className="text-[13px] text-white/70">{tr("feed.unableToLoadContentRightNow")}</span>
-      <Button onClick={onRetry} className="min-h-11 rounded-full bg-white/10 px-4 text-white">{tr("common.retry")}</Button>
+      <Button onClick={onRetry} className="min-h-11 bg-white/10 px-4 text-white">{tr("common.retry")}</Button>
       <ErrorRecoveryActions variant="overlay" siteAccessOnly error={error} onSiteAccessResolved={onRetry} recoveryKey={recoveryKey} />
     </> : active && <Loader className="w-9 h-9 spinner" label={tr("feed.loadingContent")} />}
   </div>;
@@ -475,10 +475,10 @@ const FeedItemChrome = memo(function FeedItemChrome({
       )}
       {isActive && err && (
         <div className="absolute inset-0 z-20 flex items-center justify-center pb-[22%] px-4 max-[479px]:pr-[68px] pointer-events-none">
-          <div className="w-full max-w-[min(320px,calc(100vw-32px))] max-[479px]:max-w-[288px] rounded-[22px] px-5 py-4 sm:px-6 sm:py-5 flex flex-col items-center gap-3 text-[14px] text-white/95 border border-white/15 shadow-2xl pointer-events-auto" style={{ background: "rgba(24,24,28,.92)" }}>
+          <div className="w-full max-w-[min(320px,calc(100vw-32px))] max-[479px]:max-w-[288px] rounded-[20px] p-4 sm:p-6 flex flex-col items-center gap-3 text-[14px] text-white/95 border border-white/15 shadow-lg pointer-events-auto" style={{ background: "rgba(24,24,28,.92)" }}>
             <span className="font-semibold">{tr("feed.videoTemporarilyUnavailable")}</span>
             <span className="text-[12px] text-white/75 max-w-[268px] leading-relaxed text-center break-words">{err}</span>
-            <Button className="mt-1 w-full min-h-[44px] px-6 rounded-full bg-white text-[#191919] text-[13.5px] font-semibold pressable" onClick={onRetryStream}>{tr("common.retry")}</Button>
+            <Button className="mt-1 w-full min-h-[44px] px-6 bg-white text-[#191919] text-[13.5px] font-semibold pressable" onClick={onRetryStream}>{tr("common.retry")}</Button>
             <ErrorRecoveryActions variant="overlay" error={err} onRetry={onSiteAccessResolved}
               onSiteAccessResolved={onSiteAccessResolved} recoveryKey={recoveryKey} />
           </div>
