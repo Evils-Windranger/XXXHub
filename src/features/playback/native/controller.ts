@@ -6,6 +6,7 @@ import { isNativePipActive, registerIosNativePipController, subscribeNativePip }
 import { registerVideoPlayWanted } from "../mediaSession";
 import {
   decoderMode,
+  getNativeCapabilities,
   setDecoderMode as persistDecoderMode,
   setIosNativeUnderlayActive,
   subscribeNativeEngine,
@@ -123,7 +124,7 @@ export function startNative(
   const unbind = registerVideoPlayWanted(video, () => wanted);
   const usesUnderlay = isAndroid || isIos;
   if (isIos) setIosNativeUnderlayActive(true);
-  const unbindIosPip = isIos
+  const unbindIosPip = isIos && getNativeCapabilities().backend === "avplayer"
     ? registerIosNativePipController((wantStart) => {
         if (stopped || failed) return false;
         void player.send("pip", wantStart ? 1 : 0);

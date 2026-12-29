@@ -16,8 +16,8 @@ default = []
 # Tauri 2 打 iOS/桌面包时会把 custom-protocol 传给我们这个 crate；
 # 少了它 `tauri ios build` 直接报 “does not contain this feature”。
 custom-protocol = ["tauri/custom-protocol"]
-# 可选 iOS LGPLv2.1+ MPVKit（Libmpv.xcframework）后端编译开关；默认关闭，
-# 启用时需通过环境变量 HGHUBX_IOS_MPVKIT_DIR 指向无 GPL 标志的 XCFramework 目录。
+# 可选 iOS LGPLv2.1+ MPVKit（MoltenVK + VideoToolbox）后端编译开关；默认关闭（使用内置 AVPlayer），
+# 启用时配合 scripts/patch-ios-mpvkit.mjs 接入固定版本无 GPL 的 MPVKit Swift Package（或设置 HGHUBX_IOS_MPVKIT_DIR）。
 ios-mpv = []
 
 [build-dependencies]

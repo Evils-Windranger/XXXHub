@@ -448,10 +448,17 @@ jobs:
           workspaces: src-tauri -> target
           key: ios-xcode27
       - uses: ./.github/actions/setup-ios-project
+      - name: 缓存 iOS LGPL MPVKit Swift Package 产物
+        uses: actions/cache@v6
+        continue-on-error: true
+        with:
+          path: src-tauri/target/ios-spm
+          key: ios-mpvkit-spm-1.1.1-v1
       - name: 构建并打包 ipa
         shell: bash
         env:
           APP_VERSION: ${{ needs.preflight.outputs.version }}
+          HGHUBX_IOS_MPV: "1"
         run: |
           bash scripts/build-ios-unsigned.sh "$APP_VERSION"
           TMP_PLIST="$(mktemp)"
