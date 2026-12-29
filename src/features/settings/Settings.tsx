@@ -40,7 +40,7 @@ import IdleControlsSetting from "./IdleControlsSetting";
 import PlaybackControlSettings from "./PlaybackControlSettings";
 import { useContentPreferences } from "../../shared/model/contentPreferences";
 import { IBack, IBold, IBoltF, IBroom, IChevR, IClock, ICompress, IFileText, IFilm, IFilter, IGlobe, IHeadphones, IHeart, IHome, IInfo, ILayers, ILink, ILockF, IMoon, IPip, IRefresh, ISearch, ISettings, IShare, ISpark, ISun, IVol, IVolMute } from "../../shared/ui/icons";
-import { formatLocaleOptionSummary, getLocaleMeta, N_, tr, trDynamic, useLocale } from "../../shared/i18n";
+import { formatLocaleCompactName, getLocaleMeta, N_, tr, trDynamic, useLocale } from "../../shared/i18n";
 import LanguageSettings from "./LanguageSettings";
 import { SourceSelect } from "../../shared/ui/SourceSelect";
 import { useDelayedUnmount } from "../../shared/ui/hooks/useDelayedUnmount";
@@ -425,7 +425,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const themeSummary = themePreference === "system" ? tr("settings.auto") : theme === "dark" ? tr("settings.dark") : tr("settings.light");
   const boldTextSummary = boldText.resolved ? tr("settings.boldText") : undefined;
   const startupTabLabel = startupTabs.find(([value]) => value === startupTab)?.[1];
-  const languageSummaryText = formatLocaleOptionSummary(getLocaleMeta(locale));
+  const languageSummaryText = formatLocaleCompactName(getLocaleMeta(locale));
   const generalSummary = [themeSummary, boldTextSummary, languageSummaryText, startupTabLabel].filter(Boolean).join(" · ");
   const hasPictureEnhance = isPictureEnhanceSupported();
   const hasAmbientGlow = isAmbientGlowSupported();
@@ -448,10 +448,7 @@ export default function Settings({ onBack, wide, initialSection }: { onBack?: ()
   const dataSummary = cacheInfo
     ? `${formatCacheBytes(cacheInfo.usedBytes)} / ${formatCacheLimitLabel(cacheLimitMb)}`
     : tr("settings.favoritesWatchHistoryItems", favs.length, history.length);
-  const sourceSummary = [
-    sourceHint || tr("common.notSet"),
-    capabilities.lines && lineBase ? hostOf(lineBase) : "",
-  ].filter(Boolean).join(" · ");
+  const sourceSummary = sourceHint || tr("common.notSet");
   const lanSummary = pairedCount > 0 ? tr("settings.paired", pairedCount) : undefined;
   const networkSummary = strictSecurityReady
     ? (strictSecurity ? tr("settings.strictSecurityMode") : tr("settings.compatibilityMode"))

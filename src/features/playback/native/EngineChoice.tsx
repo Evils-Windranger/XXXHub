@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { tr } from "../../../shared/i18n";
+import { IBoltF, IInfo, ISpark } from "../../../shared/ui/icons";
 import { SourceSelect } from "../../../shared/ui/SourceSelect";
 import { Toggle } from "../../../shared/ui/ui";
 import {
@@ -119,6 +120,7 @@ export function EngineChoice({ tv = false }: { tv?: boolean }) {
       {showNativeControls && (
         <>
           <div className="ios-settings-row">
+            <span className="ios-setting-icon" aria-hidden="true"><IBoltF size={16} /></span>
             <div className="flex-1 min-w-0">
               <div className="text-[14px] text-on">{engineLabel}</div>
               {backendHint && <div className="text-[12px] text-mut">{backendHint}</div>}
@@ -132,6 +134,7 @@ export function EngineChoice({ tv = false }: { tv?: boolean }) {
           </div>
           {showDecoderMode && (
             <div className="ios-settings-row">
+              <span className="ios-setting-icon" aria-hidden="true"><ISpark size={16} /></span>
               <div className="flex-1 min-w-0">
                 <div className="text-[14px] text-on">{decoderLabel}</div>
                 <div className="text-[12px] text-mut">{tr("player.decoderModeDesc")}</div>
@@ -147,6 +150,7 @@ export function EngineChoice({ tv = false }: { tv?: boolean }) {
         </>
       )}
       <div className="ios-settings-row">
+        <span className="ios-setting-icon" aria-hidden="true"><IInfo size={16} /></span>
         <div className="flex-1 min-w-0">
           <div className="text-[14px] text-on">{statsLabel}</div>
         </div>

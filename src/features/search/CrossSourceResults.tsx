@@ -8,7 +8,7 @@ import { HorizontalShelf } from "../../shared/ui/HorizontalShelf";
 import { SourceIconBadge } from "../../shared/ui/SourceIconBadge";
 import { VirtualMediaGrid } from "../../shared/ui/VirtualMediaGrid";
 import { Empty, PosterGridSkeleton } from "../../shared/ui/ui";
-import { IChevR, IClose, IGrid, IList, IRefresh, ISearch } from "../../shared/ui/icons";
+import { IChevR, IClose, IGrid, IInfo, IList, IRefresh, ISearch } from "../../shared/ui/icons";
 import { tr } from "../../shared/i18n";
 import {
   isCrossStatusPending,
@@ -51,6 +51,33 @@ type CrossSourceResultsProps = {
   renderCrossPostCardNoTag: (item: CrossSearchPostItem) => ReactNode;
 };
 
+/** Round-robin interleave items across sources in flat grid view so Source 1 does not monopolize the fold. */
+function interleaveBySource<T extends { sourceId: string }>(items: readonly T[]): T[] {
+  if (items.length <= 1) return items as T[];
+  const buckets = new Map<string, T[]>();
+  for (const item of items) {
+    const list = buckets.get(item.sourceId);
+    if (list) list.push(item);
+    else buckets.set(item.sourceId, [item]);
+  }
+  if (buckets.size <= 1) return items as T[];
+  const queues = [...buckets.values()];
+  const out: T[] = [];
+  let round = 0;
+  while (out.length < items.length) {
+    let addedInRound = false;
+    for (const q of queues) {
+      if (round < q.length) {
+        out.push(q[round]);
+        addedInRound = true;
+      }
+    }
+    if (!addedInRound) break;
+    round += 1;
+  }
+  return out;
+}
+
 export const CrossSourceResults = memo(function CrossSourceResults({
   active,
   wide,
@@ -78,8 +105,10 @@ export const CrossSourceResults = memo(function CrossSourceResults({
   renderCrossPostCardNoTag,
 }: CrossSourceResultsProps) {
   const [showEmptySources, setShowEmptySources] = useState(false);
+  const [showFailedDetails, setShowFailedDetails] = useState(false);
   useEffect(() => {
     setShowEmptySources(false);
+    setShowFailedDetails(false);
   }, [submitted, effectiveSearchScope, tab]);
 
   const metrics = useMemo(() => {
@@ -112,9 +141,11 @@ export const CrossSourceResults = memo(function CrossSourceResults({
 
   const canGroupView = resultSourceFilter === "all" && metrics.matched.length > 0;
   const effectiveView: CrossSearchViewMode = canGroupView ? viewMode : "grid";
+  const emptyRetryVisible = !state.loading && crossScopedCount === 0 && metrics.failed.length > 0;
+  const failedDrawerExpanded = metrics.failed.length > 0 && (showFailedDetails || emptyRetryVisible);
 
   const pillClass = isMobile
-    ? "ios-filter-pill is-toolbar-action min-h-9 px-3 text-[12.5px] shrink-0 whitespace-nowrap"
+    ? "ios-filter-pill is-toolbar-action px-3 text-[12.5px] shrink-0 whitespace-nowrap"
     : "ios-filter-pill is-compact shrink-0 whitespace-nowrap";
 
   const renderGroupedVideos = (visible: CrossSearchVideoItem[]) => {
@@ -252,7 +283,7 @@ export const CrossSourceResults = memo(function CrossSourceResults({
                 <span>{tr("search.stopSearch")}</span>
               </Button>
             )}
-            {metrics.failed.length > 0 && (
+            {metrics.failed.length > 0 && !emptyRetryVisible && (
               <Button
                 type="button"
                 className="ios-cross-action-btn is-retry pressable"
@@ -351,10 +382,20 @@ export const CrossSourceResults = memo(function CrossSourceResults({
               onClick={() => onRetrySource(st.sourceId)}
               className={`${pillClass} is-cross-error`}
             >
-              <IRefresh size={12} />
+              <IInfo size={12} />
               <span>{st.sourceName}</span>
             </Button>
           ))}
+          {metrics.failed.length > 0 && !emptyRetryVisible && (
+            <Button
+              type="button"
+              aria-expanded={showFailedDetails}
+              onClick={() => setShowFailedDetails((prev) => !prev)}
+              className={`${pillClass} is-cross-muted`}
+            >
+              <span>{showFailedDetails ? tr("search.hideErrorDetails") : tr("search.viewErrorDetails")}</span>
+            </Button>
+          )}
           {metrics.empty.length > 0 && (
             <Button
               type="button"
@@ -365,6 +406,27 @@ export const CrossSourceResults = memo(function CrossSourceResults({
               <span>{tr("search.emptySourcesCount", metrics.empty.length)}</span>
             </Button>
           )}
+        </div>
+      )}
+
+      {failedDrawerExpanded && (
+        <div className="ios-cross-error-drawer mb-3" role="status" aria-label={tr("search.failedSourcesSummary", metrics.failed.length)}>
+          {metrics.failed.map((st) => (
+            <div key={st.sourceId} className="ios-cross-error-row">
+              <div className="ios-cross-error-copy">
+                <span className="ios-cross-error-name">{st.sourceName}</span>
+                <span className="ios-cross-error-msg">{st.error || tr("search.searchFailed")}</span>
+              </div>
+              <Button
+                type="button"
+                className="ios-cross-action-btn is-retry pressable"
+                onClick={() => onRetrySource(st.sourceId)}
+              >
+                <IRefresh size={12} />
+                <span>{tr("common.retry")}</span>
+              </Button>
+            </div>
+          ))}
         </div>
       )}
 
@@ -386,10 +448,11 @@ export const CrossSourceResults = memo(function CrossSourceResults({
             >
               {(visible) => {
                 if (effectiveView === "grouped") return renderGroupedPosts(visible);
-                crossShownPostsRef.current = visible;
-                return visible.length > 0 ? (
+                const ordered = resultSourceFilter === "all" ? interleaveBySource(visible) : visible;
+                crossShownPostsRef.current = ordered;
+                return ordered.length > 0 ? (
                   <VirtualMediaGrid
-                    items={visible}
+                    items={ordered}
                     wide={wide}
                     scopeKey={JSON.stringify(["cross-post", submitted, effectiveSearchScope, resultSourceFilter])}
                     getKey={getCrossPostKey}
@@ -406,10 +469,11 @@ export const CrossSourceResults = memo(function CrossSourceResults({
             >
               {(visible) => {
                 if (effectiveView === "grouped") return renderGroupedVideos(visible);
-                crossShownVideosRef.current = visible;
-                return visible.length > 0 ? (
+                const ordered = resultSourceFilter === "all" ? interleaveBySource(visible) : visible;
+                crossShownVideosRef.current = ordered;
+                return ordered.length > 0 ? (
                   <VirtualMediaGrid
-                    items={visible}
+                    items={ordered}
                     wide={wide}
                     scopeKey={JSON.stringify(["cross-video", submitted, effectiveSearchScope, resultSourceFilter])}
                     getKey={getCrossVideoKey}

@@ -130,18 +130,18 @@ export const DesktopPinnedSources = memo(function DesktopPinnedSources() {
   const installed = sourceState && sourceState !== "unsupported" ? sourceState.sources : [];
   const items = useMemo(() => {
     if (installed.length <= 1) return [];
-    const pinned = installed.filter((src) => organizationEntry(organization, src.id).pinned && (src.active || !organizationEntry(organization, src.id).archived));
-    if (pinned.length > 0) return pinned.slice(0, 5);
+    const pinned = installed.filter((src) => !src.active && organizationEntry(organization, src.id).pinned && !organizationEntry(organization, src.id).archived);
+    if (pinned.length > 0) return pinned.slice(0, 4);
     if (installed.length > 2 && recentIds.length >= 2) {
       const byId = new Map(installed.map((src) => [src.id, src]));
       const out: typeof installed = [];
       for (const id of recentIds) {
         const src = byId.get(id);
-        if (!src || (!src.active && organizationEntry(organization, src.id).archived)) continue;
+        if (!src || src.active || organizationEntry(organization, src.id).archived) continue;
         out.push(src);
-        if (out.length >= 4) break;
+        if (out.length >= 3) break;
       }
-      if (out.length >= 2) return out;
+      if (out.length >= 1) return out;
     }
     return [];
   }, [installed, organization, recentIds]);

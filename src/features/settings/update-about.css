@@ -6,8 +6,8 @@
    ========================================================================== */
 
 :root {
-  --upd-ok: var(--p-ok, var(--p-success));
-  --upd-ok-text: var(--p-ok, var(--p-success));
+  --upd-ok: var(--p-success);
+  --upd-ok-text: var(--p-success);
   --upd-on-ok: #0d2415;
   --upd-ok-soft: rgb(139 211 160 / .13);
   --upd-ok-edge: rgb(139 211 160 / .34);
@@ -19,7 +19,7 @@
 }
 
 html.theme-light {
-  --upd-ok: var(--p-ok, var(--p-success));
+  --upd-ok: var(--p-success);
   --upd-ok-text: #2c6642;
   --upd-on-ok: #ffffff;
   --upd-ok-soft: rgb(79 141 101 / .10);

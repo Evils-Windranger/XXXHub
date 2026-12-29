@@ -191,7 +191,7 @@ button.feed-current-quality::after { content:""; position:absolute; inset:-4px; 
 .playback-setting-fit-row>.playback-setting-title { flex:1 0 auto; }
 .playback-setting-size.ios-segmented { flex:1 0 auto; width:auto; min-width:156px; padding:4px; --segment-gap:2px; background:var(--p-s2); overflow:visible; }
 .playback-setting-size.ios-segmented>.ios-segmented-indicator { top:4px; bottom:4px; left:4px; width:calc((100% - 8px - (var(--segment-count, 2) - 1)*var(--segment-gap))/var(--segment-count, 2)); }
-.playback-setting-size.ios-segmented>.ios-segmented-items>.ios-button { position:relative; min-width:48px !important; min-inline-size:48px !important; min-height:28px !important; min-block-size:28px !important; padding:0 10px; font-size:12.5px; line-height:1.2; white-space:nowrap; }
+.playback-setting-size.ios-segmented>.ios-segmented-items>.ios-button { position:relative; min-width:48px !important; min-inline-size:48px !important; min-height:34px !important; min-block-size:34px !important; padding:0 10px; font-size:12.5px; line-height:1.2; white-space:nowrap; }
 .playback-setting-size.ios-segmented>.ios-segmented-items>.ios-button::after { content:""; position:absolute; inset:-8px -2px; }
 .playback-setting-rate-row { flex-wrap:wrap; }
 .playback-setting-rates,

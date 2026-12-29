@@ -146,6 +146,7 @@ export function TvDanmakuSettingsModal({ onClose }: { onClose: () => void }) {
           <input
             data-tv-focus="true"
             className="tv-input"
+            aria-label={tr("danmaku.serverName")}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={tr("danmaku.serverNamePlaceholder")}
@@ -153,6 +154,7 @@ export function TvDanmakuSettingsModal({ onClose }: { onClose: () => void }) {
           <input
             data-tv-focus="true"
             className="tv-input"
+            aria-label={tr("danmaku.serverUrl")}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://danmu.example.com/token"
@@ -160,6 +162,7 @@ export function TvDanmakuSettingsModal({ onClose }: { onClose: () => void }) {
           <input
             data-tv-focus="true"
             className="tv-input"
+            aria-label={tr("danmaku.serverToken")}
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder={tr("danmaku.serverTokenPlaceholder")}
@@ -334,6 +337,7 @@ export function TvDanmakuModal({
               <input
                 data-tv-focus="true"
                 className="tv-input"
+                aria-label={tr("danmaku.searchPlaceholder")}
                 style={{ flex: 1 }}
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}

@@ -162,37 +162,38 @@ export function useCrossSourceSearch() {
         : await api.sourceSearch<VideoCard>(target.id, keyword, 1, 20, "video");
       if (seqRef.current !== seq) return;
       const rawItems = Array.isArray(res?.items) ? res.items : [];
-      const seen = new Set<string>();
-      setState((prev) => {
-        if (seqRef.current !== seq) return prev;
-        const statuses = prev.statuses.map((row) =>
-          row.sourceId === target.id
-            ? { ...row, status: "done" as const, count: rawItems.length, error: "" }
-            : row,
-        );
-        if (kind === "post") {
+      if (kind === "post") {
+        const seen = new Set<string>();
+        const added: CrossSearchPostItem[] = [];
+        for (const item of rawItems as Post[]) {
+          const dedupKey = `post:${item?.id}`;
+          if (!item || !Number.isSafeInteger(item.id) || seen.has(dedupKey)) continue;
+          seen.add(dedupKey);
+          added.push({
+            key: makeCrossSearchKey(target.id, item.id, "post"),
+            sourceId: target.id,
+            sourceName: target.name,
+            active: target.active,
+            post: item,
+          });
+        }
+        setState((prev) => {
+          if (seqRef.current !== seq) return prev;
+          const statuses = prev.statuses.map((row) =>
+            row.sourceId === target.id
+              ? { ...row, status: "done" as const, count: added.length, error: "" }
+              : row,
+          );
           const filtered = prev.posts.filter((item) => item.sourceId !== target.id);
-          const added: CrossSearchPostItem[] = [];
-          for (const item of rawItems as Post[]) {
-            const dedupKey = `post:${item?.id}`;
-            if (!item || !Number.isSafeInteger(item.id) || seen.has(dedupKey)) continue;
-            seen.add(dedupKey);
-            added.push({
-              key: makeCrossSearchKey(target.id, item.id, "post"),
-              sourceId: target.id,
-              sourceName: target.name,
-              active: target.active,
-              post: item,
-            });
-          }
           return {
             ...prev,
             posts: [...filtered, ...added],
             statuses,
             loading: statuses.some((row) => isCrossStatusPending(row.status)),
           };
-        }
-        const filtered = prev.videos.filter((item) => item.sourceId !== target.id);
+        });
+      } else {
+        const seen = new Set<string>();
         const added: CrossSearchVideoItem[] = [];
         for (const item of rawItems as VideoCard[]) {
           const itemKind = resolveCardKind(item);
@@ -207,13 +208,22 @@ export function useCrossSourceSearch() {
             video: item,
           });
         }
-        return {
-          ...prev,
-          videos: [...filtered, ...added],
-          statuses,
-          loading: statuses.some((row) => isCrossStatusPending(row.status)),
-        };
-      });
+        setState((prev) => {
+          if (seqRef.current !== seq) return prev;
+          const statuses = prev.statuses.map((row) =>
+            row.sourceId === target.id
+              ? { ...row, status: "done" as const, count: added.length, error: "" }
+              : row,
+          );
+          const filtered = prev.videos.filter((item) => item.sourceId !== target.id);
+          return {
+            ...prev,
+            videos: [...filtered, ...added],
+            statuses,
+            loading: statuses.some((row) => isCrossStatusPending(row.status)),
+          };
+        });
+      }
     } catch (error) {
       if (seqRef.current !== seq) return;
       const message = error instanceof Error ? error.message : String(error || "");

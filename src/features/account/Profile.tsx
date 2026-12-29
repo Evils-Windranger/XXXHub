@@ -931,8 +931,18 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
     () => (isMultiSource ? mergedSourceBuckets.reduce((sum, b) => sum + b.postFavs.length, 0) : postFavs.length),
     [isMultiSource, mergedSourceBuckets, postFavs.length],
   );
+  const distinctFavSourceCount = useMemo(() => {
+    if (!isMultiSource) return 1;
+    let sourcesWithItems = 0;
+    for (const bucket of mergedSourceBuckets) {
+      const count = showingPosts ? bucket.postFavs.length : bucket.favs.length;
+      if (count > 0) sourcesWithItems += 1;
+    }
+    return sourcesWithItems;
+  }, [isMultiSource, mergedSourceBuckets, showingPosts]);
+  const hasMultiSourceFavorites = isMultiSource && (distinctFavSourceCount > 1 || favSourceFilter !== "all");
   const favSourceOptions = useMemo(() => {
-    if (!isMultiSource) return [];
+    if (!hasMultiSourceFavorites) return [];
     const options = [{
       value: "all",
       label: tr("account.allSourcesWithCount", showingPosts ? allPostFavoritesTotal : allVideoFavoritesTotal),
@@ -947,7 +957,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
       }
     }
     return options;
-  }, [isMultiSource, mergedSourceBuckets, showingPosts, allPostFavoritesTotal, allVideoFavoritesTotal, favSourceFilter]);
+  }, [hasMultiSourceFavorites, mergedSourceBuckets, showingPosts, allPostFavoritesTotal, allVideoFavoritesTotal, favSourceFilter]);
 
   const { pullContentRef, pullIndicatorRef, pullStage } = usePullToRefresh({
     scrollRef,
@@ -1845,7 +1855,7 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
 
   const renderFavoriteEntry = useCallback((entry: BoundFavoriteEntry) => {
     const bucket = mergedBucketsById.get(entry.sourceId);
-    const sourceTag = isMultiSource && favSourceFilter === "all" ? entry.sourceName : undefined;
+    const sourceTag = hasMultiSourceFavorites && favSourceFilter === "all" ? entry.sourceName : undefined;
     if (entry.kind === "post") {
       const cachedPost = entry.active ? viewPostCache[entry.id] : bucket?.postCache[entry.id];
       const p = cachedPost ?? makeFallbackPost(entry);
@@ -2374,31 +2384,21 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
         ) : !compactDesktop ? (
           capabilities.account ? (
             <Button onClick={() => setLoginOpen(true)}
-              className={`ios-account-card shrink-0 w-full text-left flex ${isMobile ? "max-[420px]:flex-col max-[420px]:items-stretch" : "!py-3 !px-4"} items-center gap-3.5 pressable a-rise`}>
-              <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                <Avatar size={isMobile ? 56 : 42} icon={<IUser size={isMobile ? 26 : 20} />} hue={220} ring />
-                <div className="flex-1 min-w-0">
-                  <div className="text-[16px] font-bold text-on">{tr("account.notSignedIn")}</div>
-                  <div className="text-[12px] text-mut mt-0.5 leading-relaxed">{tr("account.signInToViewAccountFavorites")}</div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[12px] text-mut tabular-nums">
-                    <span className="whitespace-nowrap">{tr("common.favorites")}{" "}<b className="text-on">{allVideoFavoritesTotal + allPostFavoritesTotal}</b></span>
-                    <span className="whitespace-nowrap">{tr("account.watched")}{" "}<b className="text-on">{history.length}</b></span>
-                  </div>
-                </div>
+              className="ios-account-card shrink-0 w-full text-left flex items-center gap-3 !py-3 !px-3.5 pressable a-rise">
+              <Avatar size={40} icon={<IUser size={19} />} hue={220} ring />
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] font-bold text-on truncate">{tr("account.notSignedIn")}</div>
+                <div className="text-[12px] text-mut truncate">{tr("account.signInToViewAccountFavorites")}</div>
               </div>
-              <span className={`inline-flex items-center justify-center gap-0.5 rounded-full bg-primary text-on-primary text-[13px] font-semibold shrink-0 ${isMobile ? "min-h-10 h-10 pl-4 pr-3 max-[420px]:w-full" : "h-9 pl-3.5 pr-2.5"}`}>{tr("account.signIn2")}<IChevR size={14} />
+              <span className="inline-flex items-center justify-center gap-0.5 rounded-full bg-primary text-on-primary text-[12.5px] font-semibold shrink-0 min-h-9 h-9 pl-3.5 pr-2.5">{tr("account.signIn2")}<IChevR size={14} />
               </span>
             </Button>
           ) : (
-            <Surface className={`ios-account-card shrink-0 w-full text-left flex items-center gap-3.5 a-rise ${!isMobile ? "!py-3 !px-4" : ""}`}>
-              <Avatar size={isMobile ? 56 : 42} icon={<IUser size={isMobile ? 26 : 20} />} hue={220} ring />
+            <Surface className="ios-account-card shrink-0 w-full text-left flex items-center gap-3 !py-3 !px-3.5 a-rise">
+              <Avatar size={40} icon={<IUser size={19} />} hue={220} ring />
               <div className="flex-1 min-w-0">
-                <div className="text-[16px] font-bold text-on">{tr("account.localLibrary")}</div>
-                <div className="text-[12px] text-mut mt-0.5">{tr("account.currentSourceSupportsLocalFavoritesAnd")}</div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[12px] text-mut">
-                  <span className="whitespace-nowrap">{tr("common.favorites")}{" "}<b className="text-on">{allVideoFavoritesTotal + allPostFavoritesTotal}</b></span>
-                  <span className="whitespace-nowrap">{tr("account.watched")}{" "}<b className="text-on">{history.length}</b></span>
-                </div>
+                <div className="text-[15px] font-bold text-on truncate">{tr("account.localLibrary")}</div>
+                <div className="text-[12px] text-mut truncate">{tr("account.currentSourceSupportsLocalFavoritesAnd")}</div>
               </div>
             </Surface>
           )
@@ -2409,10 +2409,10 @@ function ProfileContent({ wide, active }: { wide: boolean; active: boolean }) {
           <div className="flex items-center gap-2 shrink-0">
             {accountSync.authError && (
               <Button onClick={() => setLoginOpen(true)}
-                className="inline-flex items-center min-h-9 px-3 rounded-full bg-primary text-on-primary text-[12px] font-semibold shrink-0">{tr("account.signInAgain")}</Button>
+                className="inline-flex items-center min-h-11 px-3.5 rounded-full bg-primary text-on-primary text-[12px] font-semibold shrink-0">{tr("account.signInAgain")}</Button>
             )}
             <Button disabled={accountSync.busy} onClick={() => { void syncAccount({ manual: true }).catch(() => {}); }}
-              className="inline-flex items-center min-h-9 -mx-2 px-2 text-primary font-semibold shrink-0">{accountSync.busy ? tr("account.retrying") : tr("account.retrySync")}</Button>
+              className="inline-flex items-center min-h-11 -mx-2 px-2 text-primary font-semibold shrink-0">{accountSync.busy ? tr("account.retrying") : tr("account.retrySync")}</Button>
           </div>
         </div>}
 

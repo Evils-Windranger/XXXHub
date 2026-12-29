@@ -2,7 +2,7 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } f
 import { api } from "../shared/api/api";
 import { isPostsOnlyCapabilities, resolveCardKind } from "../shared/api/cardKind";
 import type { VideoCard } from "../shared/api/types";
-import { tr, trDynamic, useLocale } from "../shared/i18n";
+import { formatI18nList, tr, trDynamic, useLocale } from "../shared/i18n";
 import { groupIdsOf, organizationEntry, sourceDisplayName } from "../shared/model/sourceOrganization";
 import { useSourceOrganization } from "../shared/model/useSourceOrganization";
 import { readRecentSourceIds, RECENT_SOURCES_CHANGED_EVENT, STORAGE_KEYS } from "../shared/storage/storage";
@@ -181,6 +181,8 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentSourceIds());
   const [searchScope, setSearchScope] = useState<string>("current");
   const [crossItems, setCrossItems] = useState<CrossTvItem[]>([]);
+  const [crossFailed, setCrossFailed] = useState<{ id: string; label: string }[]>([]);
+  const [crossRetryTick, setCrossRetryTick] = useState(0);
   const [crossLoading, setCrossLoading] = useState(false);
   const [crossDone, setCrossDone] = useState(0);
   const [crossTotal, setCrossTotal] = useState(0);
@@ -405,6 +407,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
     const seq = ++crossSeqRef.current;
     if (!kw) {
       setCrossItems([]);
+      setCrossFailed([]);
       setCrossLoading(false);
       setCrossDone(0);
       setCrossTotal(0);
@@ -412,6 +415,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
     }
     const targets = [...multiTargets];
     setCrossItems([]);
+    setCrossFailed([]);
     setCrossLoading(true);
     setCrossDone(0);
     setCrossTotal(targets.length);
@@ -452,7 +456,9 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
               setCrossItems((prev) => [...prev, ...mapped]);
             }
           } catch {
-            /* skip failed source in multi-search */
+            if (crossSeqRef.current === seq) {
+              setCrossFailed((prev) => (prev.some((row) => row.id === target.id) ? prev : [...prev, { id: target.id, label }]));
+            }
           } finally {
             if (crossSeqRef.current === seq) {
               setCrossDone((done) => {
@@ -466,7 +472,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
       })();
     }
     return () => { crossSeqRef.current += 1; };
-  }, [multiMode, paused, term, multiTargets, organization, preferences.revision]);
+  }, [multiMode, paused, term, multiTargets, organization, preferences.revision, crossRetryTick]);
 
   return (
     <section className="tv-search" aria-label={tr("tv.initialsSearch")}>
@@ -474,6 +480,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
         <h1>{tr("common.search")}</h1>
         {canMultiSearch && activeTvScope && (
           <button
+            className="tv-search-scope-btn"
             data-tv-focus="search:scope"
             type="button"
             aria-pressed={multiMode}
@@ -483,7 +490,8 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
               if (next) setSearchScope(next.value);
             }}
           >
-            {activeTvScope.label}
+            <span>{activeTvScope.label}</span>
+            <span className="tv-search-scope-cue" aria-hidden="true">⇄</span>
           </button>
         )}
         {!multiMode && !searchOnly && status.error ? (
@@ -518,7 +526,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
           <output className="tv-search-query" aria-live="polite" aria-label={tr("tv.currentSearch")}>
             {query || tr("tv.pickLettersToSearch")}
           </output>
-          <p className="tv-search-hint">{tr("tv.pinyinHint")}</p>
+          <p className="tv-search-hint">{multiMode ? tr("tv.crossSearchHint") : tr("tv.pinyinHint")}</p>
           <SearchKeyboard
             onAppend={handleAppendKey}
             onDelete={handleDeleteKey}
@@ -532,6 +540,20 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
                 <p className="tv-status" role="status">
                   {tr("search.crossSourceSearching", crossDone, crossTotal)}
                 </p>
+              )}
+              {!crossLoading && crossFailed.length > 0 && (
+                <div className="tv-search-cross-fail" role="alert" data-tv-region="search-cross-failed">
+                  <span className="tv-search-sync-badge is-error">
+                    {tr("search.failedSourcesDetail", crossFailed.length, formatI18nList(crossFailed.map((f) => f.label)))}
+                  </span>
+                  <button
+                    type="button"
+                    data-tv-focus="search:retry-cross"
+                    onClick={() => setCrossRetryTick((n) => n + 1)}
+                  >
+                    {tr("search.retryFailedSources", crossFailed.length)}
+                  </button>
+                </div>
               )}
               {crossItems.length > 0 && (
                 <div className="tv-search-grid" data-tv-region="search-results" data-tv-columns={SEARCH_GRID_COLUMNS} aria-busy={crossLoading}>
@@ -550,7 +572,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
               )}
               {!crossLoading && !crossItems.length && (
                 <p className="tv-status">
-                  {term.trim() ? tr("tv.noMatchingTitlesInTheIndexed") : tr("tv.pickLettersToSearch")}
+                  {term.trim() ? tr("search.noMatchingContentFound") : tr("tv.pickLettersToSearch")}
                 </p>
               )}
             </>

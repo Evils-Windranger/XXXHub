@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { fmtTime } from "../../shared/api/api";
 import { tr } from "../../shared/i18n";
-import { ILayers } from "../../shared/ui/icons";
+import { IChevR, ILayers } from "../../shared/ui/icons";
 import { Button } from "../../shared/ui/ios/controls";
 import { Modal } from "../../shared/ui/ios/overlays";
 import { DialogHeader } from "../../shared/ui/ui";
@@ -95,7 +95,13 @@ export function TrackMenu({ video, row }: Props) {
     <Button className={row ? "ios-settings-row playback-setting-row w-full" : "player-control pressable"} aria-label={title}
       title={title} onClick={() => {
         setList(undefined); setFailed(false); setBusy(false); setOwner(video.current);
-      }}><ILayers size={16} />{row && <span className="text-sm text-on">{title}</span>}</Button>
+      }}>{row ? (
+        <>
+          <span className="ios-setting-icon" aria-hidden="true"><ILayers size={16} /></span>
+          <span className="flex-1 min-w-0 text-left text-[14px] text-on">{title}</span>
+          <IChevR size={15} className="shrink-0 text-mut" aria-hidden="true" />
+        </>
+      ) : <ILayers size={16} />}</Button>
     {owner && <Modal open onClose={close} label={title} width={480}>
       <DialogHeader title={title} onClose={close} />
       <div className="scroll-y max-h-[60vh] overflow-y-auto grid gap-4 p-4 text-on">

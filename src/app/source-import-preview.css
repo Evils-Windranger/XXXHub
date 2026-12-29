@@ -5,8 +5,8 @@
    ========================================================================== */
 
 :root {
-  --imp-ok: var(--p-ok, var(--p-success));
-  --imp-ok-text: var(--p-ok, var(--p-success));
+  --imp-ok: var(--p-success);
+  --imp-ok-text: var(--p-success);
   --imp-ok-soft: rgb(139 211 160 / .14);
   --imp-ok-edge: rgb(139 211 160 / .32);
   --imp-warn-text: var(--p-star);

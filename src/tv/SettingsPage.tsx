@@ -502,21 +502,49 @@ export default memo(function SettingsPage({
                 <h3 id="tv-default-rate-label">{tr("tv.defaultSpeed")}</h3>
                 <div
                   className="tv-options"
-                  role="radiogroup"
+                  role="group"
                   aria-labelledby="tv-default-rate-label"
                   data-tv-region="default-rate"
                 >
-                  {TV_PLAYBACK_RATES.map((rate) => (
-                    <button
-                      key={rate}
-                      role="radio"
-                      aria-checked={playback.rate === rate}
-                      data-tv-focus={`rate-${rate}`}
-                      onClick={() => updatePlayback({ rate })}
-                    >
-                      {rate}×
-                    </button>
-                  ))}
+                  {(() => {
+                    const rateIdx = Math.max(0, TV_PLAYBACK_RATES.findIndex((r) => r === playback.rate));
+                    const prevRate = rateIdx > 0 ? TV_PLAYBACK_RATES[rateIdx - 1] : null;
+                    const nextRate = rateIdx < TV_PLAYBACK_RATES.length - 1 ? TV_PLAYBACK_RATES[rateIdx + 1] : null;
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={tr("tv.speedDecrease")}
+                          data-tv-focus="rate-step-prev"
+                          disabled={prevRate === null}
+                          onClick={() => { if (prevRate !== null) updatePlayback({ rate: prevRate }); }}
+                        >
+                          −
+                        </button>
+                        <span className="tv-badge" aria-live="polite">{playback.rate}×</span>
+                        <button
+                          type="button"
+                          aria-label={tr("tv.speedIncrease")}
+                          data-tv-focus="rate-step-next"
+                          disabled={nextRate === null}
+                          onClick={() => { if (nextRate !== null) updatePlayback({ rate: nextRate }); }}
+                        >
+                          +
+                        </button>
+                        {([1, 1.5, 2] as const).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            aria-pressed={playback.rate === preset}
+                            data-tv-focus={`rate-${preset}`}
+                            onClick={() => updatePlayback({ rate: preset })}
+                          >
+                            {preset}×
+                          </button>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -949,39 +977,41 @@ export default memo(function SettingsPage({
                   </div>
                 </div>
 
-                <h3 id="tv-locale-builtin-label">{tr("i18n.builtInLanguages")}</h3>
-                <div
-                  className="tv-options"
-                  role="radiogroup"
-                  aria-labelledby="tv-locale-builtin-label"
-                  data-tv-region="locale-builtin"
-                >
-                  {BUILTIN_METAS.map((item) => {
-                    const active = locale === item.code;
-                    return (
-                      <button
-                        key={item.code}
-                        role="radio"
-                        aria-checked={active}
-                        data-tv-focus={`locale-${item.code}`}
-                        disabled={localeBusy}
-                        onClick={() => {
-                          if (localeBusy || (active && !localeCatalog.missingSavedLocale)) return;
-                          setLocaleBusy(true);
-                          setToast(null);
-                          void setLocale(item.code)
-                            .catch((e) => showError(formatSettingsError(e, tr("i18n.loadFailed"))))
-                            .finally(() => setLocaleBusy(false));
-                        }}
-                      >
-                        {formatLocaleOptionSummary(item)}
-                      </button>
-                    );
-                  })}
+                <div className="tv-pref-card tv-settings-stack-gap">
+                  <h3 id="tv-locale-builtin-label">{tr("i18n.builtInLanguages")}</h3>
+                  <div
+                    className="tv-options"
+                    role="radiogroup"
+                    aria-labelledby="tv-locale-builtin-label"
+                    data-tv-region="locale-builtin"
+                  >
+                    {BUILTIN_METAS.map((item) => {
+                      const active = locale === item.code;
+                      return (
+                        <button
+                          key={item.code}
+                          role="radio"
+                          aria-checked={active}
+                          data-tv-focus={`locale-${item.code}`}
+                          disabled={localeBusy}
+                          onClick={() => {
+                            if (localeBusy || (active && !localeCatalog.missingSavedLocale)) return;
+                            setLocaleBusy(true);
+                            setToast(null);
+                            void setLocale(item.code)
+                              .catch((e) => showError(formatSettingsError(e, tr("i18n.loadFailed"))))
+                              .finally(() => setLocaleBusy(false));
+                          }}
+                        >
+                          {formatLocaleOptionSummary(item)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {communityInstalled.length > 0 && (
-                  <>
+                  <div className="tv-pref-card tv-settings-stack-gap">
                     <h3>{tr("i18n.downloadedCommunityPacks")}</h3>
                     <div className="tv-source-list">
                       {communityInstalled.map((item) => {
@@ -992,13 +1022,14 @@ export default memo(function SettingsPage({
                         const hasPackUpdate = Boolean(
                           regPack && item.packVersion && regPack.packVersion !== item.packVersion,
                         );
-                        const englishName = item.englishName || item.label || item.code;
+                        const primaryName = item.label || item.englishName || item.code;
+                        const englishName = item.englishName || "";
                         return (
                           <div key={item.code} className={`tv-source-card${active ? " is-active" : ""}`}>
                             <div className="tv-source-head">
-                              <span className="tv-source-name">{englishName}</span>
-                              {item.label && item.label.toLowerCase() !== englishName.toLowerCase() && (
-                                <span className="tv-source-ver">{item.label}</span>
+                              <span className="tv-source-name">{primaryName}</span>
+                              {englishName && englishName.toLowerCase() !== primaryName.toLowerCase() && (
+                                <span className="tv-source-ver">{englishName}</span>
                               )}
                               <span className="tv-source-ver">{item.code}</span>
                               {typeof item.coverage === "number" && item.coverage < 100 && (
@@ -1072,10 +1103,11 @@ export default memo(function SettingsPage({
                         );
                       })}
                     </div>
-                  </>
+                  </div>
                 )}
 
-                <h3>{tr("i18n.moreOfficialPacks")}</h3>
+                <div className="tv-pref-card tv-settings-stack-gap">
+                  <h3>{tr("i18n.moreOfficialPacks")}</h3>
                 <div className="tv-options" data-tv-region="locale-actions">
                   <button
                     data-tv-focus="locale-refresh"
@@ -1111,13 +1143,14 @@ export default memo(function SettingsPage({
                       const task = localeCatalog.downloads[pack.locale];
                       const downloading = isPackDownloading(task);
                       const sizeLabel = formatPackSize(pack.sizeBytes);
-                      const englishName = pack.name || pack.nativeName || pack.locale;
+                      const primaryName = pack.nativeName || pack.name || pack.locale;
+                      const englishName = pack.name || "";
                       return (
                         <div key={pack.locale} className="tv-source-card">
                           <div className="tv-source-head">
-                            <span className="tv-source-name">{englishName}</span>
-                            {pack.nativeName && pack.nativeName.toLowerCase() !== englishName.toLowerCase() && (
-                              <span className="tv-source-ver">{pack.nativeName}</span>
+                            <span className="tv-source-name">{primaryName}</span>
+                            {englishName && englishName.toLowerCase() !== primaryName.toLowerCase() && (
+                              <span className="tv-source-ver">{englishName}</span>
                             )}
                             <span className="tv-source-ver">{pack.locale}</span>
                             {sizeLabel && <span className="tv-source-ver">{sizeLabel}</span>}
@@ -1169,6 +1202,7 @@ export default memo(function SettingsPage({
                 {localeCatalog.registry && localeCatalog.registryStatus !== "error" && downloadable.length === 0 && (
                   <p>{tr("i18n.noMorePacks")}</p>
                 )}
+                </div>
 
                 <div className="tv-pref-card tv-settings-stack-gap">
                   <div className="tv-pref-toggle-row" data-tv-region="pin-toggle-row">

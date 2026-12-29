@@ -177,7 +177,7 @@ export function PlaybackSettingsPanel({
       onClick: onToggleFullscreen,
     });
   }
-  if (onLike) {
+  if (fs && onLike) {
     tiles.push({
       id: "like",
       label: liked ? tr("feed.liked") : tr("common.likes"),
@@ -191,7 +191,7 @@ export function PlaybackSettingsPanel({
       onClick: () => { void onLike(); },
     });
   }
-  if (onFav) {
+  if (fs && onFav) {
     tiles.push({
       id: "favorite",
       label: collected ? tr("feed.savedToFavorites") : tr("common.favorites"),
@@ -204,7 +204,7 @@ export function PlaybackSettingsPanel({
       onClick: () => { void onFav(); },
     });
   }
-  if (canComments && onOpenComments) {
+  if (fs && canComments && onOpenComments) {
     tiles.push({
       id: "comments",
       label: tr("common.comments"),

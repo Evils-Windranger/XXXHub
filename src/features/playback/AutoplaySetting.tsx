@@ -14,7 +14,7 @@ export function AutoplaySetting({ inPlayer = false }: { inPlayer?: boolean }) {
   return (
     <div className={inPlayer ? "ios-settings-row playback-setting-row playback-setting-fit-row" : "ios-settings-row flex-wrap"}>
       <span className="ios-setting-icon" aria-hidden="true"><INext size={16} /></span>
-      <span className="playback-setting-title flex-1 text-[14px] text-on whitespace-nowrap">{title}</span>
+      <span className={inPlayer ? "playback-setting-title text-[14px] text-on whitespace-nowrap" : "playback-setting-title flex-1 text-[14px] text-on whitespace-nowrap"}>{title}</span>
       <SegmentedControl className={inPlayer ? "playback-setting-size" : "w-full"} aria-label={title}
         activeIndex={choices.findIndex(([value]) => value === autoplayMode)}>
         {choices.map(([value, label]) => (

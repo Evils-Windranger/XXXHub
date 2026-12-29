@@ -233,10 +233,12 @@ export default function SourceManager({
   const openRef = useRef(open);
   openRef.current = open;
   const checks = useSourceChecks(open);
+  const [importExpanded, setImportExpanded] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(RENDER_BATCH_SIZE);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const sourceActionsBusy = !!actionId || busy || checks.busy;
   const installed = state?.sources ?? [];
+  const showImportCard = installed.length === 0 || importExpanded || Boolean(subscription) || Boolean(draft.trim()) || Boolean(error) || busy;
 
   const closeMenu = useCallback((restoreFocus = false) => {
     const current = openMenuRef.current;
@@ -277,6 +279,7 @@ export default function SourceManager({
       void loadCookieOverview();
     } else {
       setScanOpen(false);
+      setImportExpanded(false);
       setImportGroups(null);
       setLanOpen(false);
       setLanTarget(null);
@@ -1129,80 +1132,102 @@ export default function SourceManager({
         hidden={!!organizationView}
         className={embedded ? "px-5 py-4 space-y-4" : "flex-1 min-h-0 scroll-y overflow-y-auto p-4 space-y-4"}
       >
-        <div className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
-          {subscription ? (
-            <>
-              <SourceGroupPicker value={importSelection} onChange={setImportGroups} disabled={busy || sourceActionsBusy} />
-              {error && <p role="alert" className="text-[12px] text-danger break-words">{error}</p>}
-              <LiveSourceTransferProgress kind="import" active={busy} />
-              <Suspense fallback={<div className="flex justify-center py-6"><Loader className="w-5 h-5" /></div>}>
-                <SubscriptionPicker
-                  preview={subscription}
-                  busy={busy}
-                  onCancel={() => { setSubscription(null); setError(""); }}
-                  onConfirm={confirmSubscription}
+        {showImportCard && (
+          <div className={embedded ? "rounded-(--r-md) bg-s2 border border-[var(--ios-edge)] p-4 space-y-3" : "ios-surface rounded-(--r-md) bg-s2 p-3.5 space-y-2.5"}>
+            {subscription ? (
+              <>
+                <SourceGroupPicker value={importSelection} onChange={setImportGroups} disabled={busy || sourceActionsBusy} />
+                {error && <p role="alert" className="text-[12px] text-danger break-words">{error}</p>}
+                <LiveSourceTransferProgress kind="import" active={busy} />
+                <Suspense fallback={<div className="flex justify-center py-6"><Loader className="w-5 h-5" /></div>}>
+                  <SubscriptionPicker
+                    preview={subscription}
+                    busy={busy}
+                    onCancel={() => { setSubscription(null); setError(""); }}
+                    onConfirm={confirmSubscription}
+                  />
+                </Suspense>
+              </>
+            ) : (
+              <>
+                <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
+                  <span className="text-[13px] font-semibold text-on">{tr("common.importSource")}</span>
+                  <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={isMobile ? 4 : 3}>
+                    <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                      <LanInterconnectIcon size={14} />
+                      <span>{tr("lan.quickTransfer")}</span>
+                    </Button>
+                    {isMobile && (
+                      <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => setScanOpen(true)} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                        <IScan size={14} />
+                        <span>{tr("source.scan")}</span>
+                      </Button>
+                    )}
+                    <Button variant="secondary" onClick={pasteClipboard} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                      <IClipboard size={14} />
+                      <span>{tr("source.paste")}</span>
+                    </Button>
+                    <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => fileRef.current?.click()} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
+                      <IFileText size={14} />
+                      <span>{tr("source.file")}</span>
+                    </Button>
+                    <input ref={fileRef} type="file" accept=".json,.hgsrc,.txt" className="hidden" onChange={(e) => void onFilePick(e.target.files?.[0])} />
+                  </div>
+                </div>
+                <SourceGroupPicker value={importSelection} onChange={setImportGroups} disabled={busy || sourceActionsBusy} />
+                <TextArea
+                  aria-label={tr("common.importSource")}
+                  placeholder={tr("source.importPlaceholder")}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  className={`w-full h-20 p-2.5 rounded-(--r-sm) bg-s3 ${isMobile ? "text-[16px]" : "text-[12px]"} text-on font-mono resize-none`}
                 />
-              </Suspense>
-            </>
-          ) : (
-            <>
-              <div className={`src-import-header ${isMobile ? "is-mobile" : ""}`}>
-                <span className="text-[13px] font-semibold text-on">{tr("common.importSource")}</span>
-                <div className={`src-import-actions ${isMobile ? "is-mobile" : ""}`} data-count={isMobile ? 4 : 3}>
-                  <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => { setLanTarget(null); setLanOpen(true); }} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                    <LanInterconnectIcon size={14} />
-                    <span>{tr("lan.quickTransfer")}</span>
+                {error && <p role="alert" className="text-[12px] text-danger break-words">{error}</p>}
+                <LiveSourceTransferProgress kind="import" active={busy} />
+                <div className="flex items-center gap-2">
+                  <Button variant="primary" disabled={busy || sourceActionsBusy || !draft.trim()} onClick={() => void doImport()} className={`${embedded ? `w-auto min-w-[148px] ${isMobile ? "min-h-11" : "min-h-9"}` : `flex-1 ${isMobile ? "min-h-11" : "min-h-10"}`} px-5 text-[13px] font-semibold`}>
+                    {busy ? (
+                      <span className="inline-flex items-center justify-center gap-2">
+                        <SourceTransferSpinner size="sm" tone="on-primary" />
+                        <span>{tr("common.importing")}</span>
+                      </span>
+                    ) : tr("common.import")}
                   </Button>
-                  {isMobile && (
-                    <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => setScanOpen(true)} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                      <IScan size={14} />
-                      <span>{tr("source.scan")}</span>
+                  {installed.length > 0 && !busy && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => { setImportExpanded(false); setDraft(""); setError(""); }}
+                      className={SOURCE_ACTION}
+                    >
+                      {tr("common.cancel")}
                     </Button>
                   )}
-                  <Button variant="secondary" onClick={pasteClipboard} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                    <IClipboard size={14} />
-                    <span>{tr("source.paste")}</span>
-                  </Button>
-                  <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => fileRef.current?.click()} className={`${SOURCE_ACTION} src-import-action-btn inline-flex items-center justify-center gap-1.5`}>
-                    <IFileText size={14} />
-                    <span>{tr("source.file")}</span>
-                  </Button>
-                  <input ref={fileRef} type="file" accept=".json,.hgsrc,.txt" className="hidden" onChange={(e) => void onFilePick(e.target.files?.[0])} />
                 </div>
-              </div>
-              <SourceGroupPicker value={importSelection} onChange={setImportGroups} disabled={busy || sourceActionsBusy} />
-              <TextArea
-                aria-label={tr("common.importSource")}
-                placeholder={tr("source.importPlaceholder")}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                className={`w-full h-20 p-2.5 rounded-(--r-sm) bg-s3 ${isMobile ? "text-[16px]" : "text-[12px]"} text-on font-mono resize-none`}
-              />
-              {error && <p role="alert" className="text-[12px] text-danger break-words">{error}</p>}
-              <LiveSourceTransferProgress kind="import" active={busy} />
-              <Button variant="primary" disabled={busy || sourceActionsBusy || !draft.trim()} onClick={() => void doImport()} className={`${embedded ? `w-auto min-w-[148px] ${isMobile ? "min-h-11" : "min-h-9"}` : `w-full ${isMobile ? "min-h-11" : "min-h-10"}`} px-5 text-[13px] font-semibold`}>
-                {busy ? (
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <SourceTransferSpinner size="sm" tone="on-primary" />
-                    <span>{tr("common.importing")}</span>
-                  </span>
-                ) : tr("common.import")}
-              </Button>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        )}
 
         <div className="space-y-2.5">
           <div className="px-1 flex items-center justify-between gap-2">
             <div className="text-[12px] font-semibold text-dim">
               {tr("i18n.installed")}{installed.length > 0 ? ` (${installed.length})` : ""}
             </div>
-            {installed.length >= 2 && (
-              <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => (managing ? exitManaging() : setManaging(true))}
-                className={SOURCE_ACTION}>
-                {managing ? tr("common.done") : tr("common.batchManage")}
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {installed.length > 0 && !managing && !showImportCard && (
+                <Button variant="primary" disabled={sourceActionsBusy} onClick={() => setImportExpanded(true)}
+                  className={SOURCE_ACTION}>
+                  {tr("common.importSource")}
+                </Button>
+              )}
+              {installed.length >= 2 && (
+                <Button variant="secondary" disabled={sourceActionsBusy} onClick={() => (managing ? exitManaging() : setManaging(true))}
+                  className={SOURCE_ACTION}>
+                  {managing ? tr("common.done") : tr("common.batchManage")}
+                </Button>
+              )}
+            </div>
           </div>
           {(() => {
             const showCookieTool = installed.length > 0 && !managing;

@@ -603,8 +603,7 @@ html[data-cover-aspect="square"] .tv-cover-frame[data-cover-fit="contain"] .tv-c
   overflow-wrap: anywhere;
   font-size: 1rem;
   line-height: 1.35;
-  margin: .5rem .15rem .15rem;
-  min-height: 2.7em;
+  margin: .45rem .15rem .15rem;
   font-weight: var(--hg-fw-500, 500);
   color: #dfe3e8;
 }
@@ -643,13 +642,13 @@ html[data-cover-aspect="square"] .tv-cover-frame[data-cover-fit="contain"] .tv-c
 .tv-card-source {
   position: absolute;
   left: .4rem;
-  top: .4rem;
-  max-width: calc(100% - 4.2rem);
+  bottom: .45rem;
+  max-width: calc(100% - .8rem);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: .08rem .48rem;
-  background: rgba(15, 18, 22, .84);
+  padding: .1rem .48rem;
+  background: rgba(15, 18, 22, .86);
   color: #f3f6fa;
   border: 1px solid rgba(255, 255, 255, .22);
   font-size: .78rem;
@@ -996,7 +995,7 @@ html[data-cover-aspect="square"] .tv-grid:not([data-tv-region="topics"]) { grid-
   font-size: .92rem;
   line-height: 1.4;
 }
-.tv-settings-options { min-width: 0; padding: .2rem .5rem 1rem .45rem; }
+.tv-settings-options { min-width: 0; padding: .2rem .5rem 2.2rem .45rem; }
 .tv-settings-options > h2 { margin: 0 0 .45rem; }
 .tv-settings-options > p[role="status"]:empty { display: none; }
 .tv-settings-options p { font-size: .89rem; color: var(--tv-muted); }

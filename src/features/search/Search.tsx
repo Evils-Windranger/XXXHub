@@ -9,7 +9,7 @@ import type { HotSearchVideo, Post, RankItem, VideoCard } from "../../shared/api
 import { buildCardOpenPage } from "../../shared/model/cardOpen";
 import { useAccountScope, useNavigationActions, useNavigationStack, useSearchHistory, useSourceState, useToast } from "../../shared/model/store";
 import { blockReason as evaluateBlockReason, useContentPreferences } from "../../shared/model/contentPreferences";
-import { groupIdsOf, organizationEntry } from "../../shared/model/sourceOrganization";
+import { groupIdsOf, organizationEntry, sourceDisplayName } from "../../shared/model/sourceOrganization";
 import { useSourceOrganization } from "../../shared/model/useSourceOrganization";
 import {
   readRecentSourceIds,
@@ -630,6 +630,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
         : tr("search.searchVideosTags");
   }, [isCrossMode, activeScopeOption, searchableNonArchived.length, postsOnlySource, capabilities.posts]);
 
+  const activeSourceLabel = activeSource ? sourceDisplayName(activeSource, organization) : "";
   const canAutoLoad = Boolean(
     !isCrossMode && active && submitted && result && result.keyword === submitted && result.kind === tab
     && result.page < result.pages && !loading && !err && !results.autoLoadPaused,
@@ -646,12 +647,14 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
   return (
     <div className="ios-page absolute inset-0 bg-bg flex flex-col">
       <div className={`ios-page-heading shrink-0 ${scrolled ? "is-scrolled" : ""}`}>
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="ios-page-title">{tr("common.search")}</h1>
-          {isMobile && <ActiveSourcePill />}
-        </div>
+        {!(isMobile && querying) && (
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="ios-page-title">{tr("common.search")}</h1>
+            {isMobile && <ActiveSourcePill />}
+          </div>
+        )}
         {/* 搜索栏 */}
-        <div className="mt-3.5 flex items-center gap-2.5">
+        <div className={`${isMobile && querying ? "mt-1" : "mt-3.5"} flex items-center gap-2.5`}>
           <Form className="ios-search-form flex-1 min-w-0 flex items-center gap-2"
             onSubmit={(e) => { e.preventDefault(); submit(q); }}>
             <ISearch size={17} className="text-mut shrink-0" />
@@ -677,7 +680,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             role="group"
             aria-label={tr("search.searchScope")}
             data-tab-swipe-ignore=""
-            className="ios-search-scope-strip mt-2.5 flex items-center gap-1.5 scroll-x pb-0.5"
+            className="ios-search-scope-strip mt-2 flex items-center gap-1.5 scroll-x pb-0.5"
           >
             {baseScopes.map((opt) => (
               <Button
@@ -688,7 +691,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 onClick={() => selectSearchScope(opt.value)}
                 className={
                   isMobile
-                    ? "ios-filter-pill ios-scope-pill is-toolbar-action min-h-9 px-3 text-[12.5px] shrink-0 whitespace-nowrap"
+                    ? "ios-filter-pill ios-scope-pill is-toolbar-action px-3 text-[12.5px] shrink-0 whitespace-nowrap"
                     : "ios-filter-pill ios-scope-pill is-compact shrink-0 whitespace-nowrap"
                 }
               >
@@ -708,7 +711,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 onClick={() => selectSearchScope(opt.value)}
                 className={
                   isMobile
-                    ? "ios-filter-pill ios-scope-pill is-toolbar-action min-h-9 px-3 text-[12.5px] shrink-0 whitespace-nowrap"
+                    ? "ios-filter-pill ios-scope-pill is-toolbar-action px-3 text-[12.5px] shrink-0 whitespace-nowrap"
                     : "ios-filter-pill ios-scope-pill is-compact shrink-0 whitespace-nowrap"
                 }
               >
@@ -725,7 +728,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                 onClick={() => setGroupSheetOpen(true)}
                 className={
                   isMobile
-                    ? "ios-filter-pill ios-scope-pill is-toolbar-action min-h-9 px-3 text-[12.5px] shrink-0 whitespace-nowrap"
+                    ? "ios-filter-pill ios-scope-pill is-toolbar-action px-3 text-[12.5px] shrink-0 whitespace-nowrap"
                     : "ios-filter-pill ios-scope-pill is-compact shrink-0 whitespace-nowrap"
                 }
               >
@@ -743,7 +746,12 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
             {capabilities.catalog.rankings && (
               <Surface role="region" aria-label={tr("search.trendingSearches")} className="mt-1 rounded-(--r-md) bg-s2 p-3.5 a-rise">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-1.5 text-[14px] font-semibold text-on/90"><IFireF size={15} className="text-primary" />{tr("search.trendingSearches")}</h2>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h2 className="flex items-center gap-1.5 text-[14px] font-semibold text-on/90 shrink-0"><IFireF size={15} className="text-primary" />{tr("search.trendingSearches")}</h2>
+                    {isCrossMode && activeSourceLabel && (
+                      <span className="ios-search-discovery-source truncate">{tr("search.discoveryFromSource", activeSourceLabel)}</span>
+                    )}
+                  </div>
                   <Button onClick={() => void refreshHot()} disabled={hotLoading} aria-label={tr("search.refreshTrendingSearches")}
                     className="-mr-2 px-2 inline-flex items-center justify-end gap-1 text-[12px] text-mut pressable">
                     {hotLoading ? <Loader className="w-3 h-3" /> : <IRefresh size={12} />}{hotLoading ? tr("search.refreshing") : tr("common.refresh")}
@@ -886,7 +894,24 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
       {groupSheetOpen && (
         <Sheet open={groupSheetOpen} onClose={() => setGroupSheetOpen(false)} label={tr("search.searchScope")}>
           <DialogHeader title={tr("search.chooseGroupScope")} onClose={() => setGroupSheetOpen(false)} />
-          <div className="ios-scope-sheet-list" role="listbox" aria-label={tr("search.searchScope")}>
+          <div
+            className="ios-scope-sheet-list"
+            role="listbox"
+            aria-label={tr("search.searchScope")}
+            onKeyDown={(e) => {
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+              const options = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+              if (!options.length) return;
+              e.preventDefault();
+              const idx = options.indexOf(document.activeElement as HTMLButtonElement);
+              const next = e.key === "Home"
+                ? 0
+                : e.key === "End"
+                  ? options.length - 1
+                  : (idx + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+              options[next]?.focus();
+            }}
+          >
             {scopeOptions.map((opt) => {
               const selected = effectiveSearchScope === opt.value;
               return (
@@ -904,7 +929,7 @@ export default function Search({ active, wide }: { active: boolean; wide: boolea
                   </span>
                   <span className="ios-scope-sheet-item-trail">
                     {opt.count !== null && <span className="ios-scope-sheet-count">{tr("search.sourceCountUnit", opt.count)}</span>}
-                    {selected && <ICheck size={16} className="text-primary shrink-0" />}
+                    {selected && <ICheck size={16} className="shrink-0" />}
                   </span>
                 </Button>
               );

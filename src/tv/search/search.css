@@ -45,14 +45,35 @@
   align-items: start;
 }
 .tv-search-input { position: sticky; top: 0; }
+.tv-search-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+}
+.tv-search-scope-cue {
+  opacity: .78;
+  font-size: .88em;
+}
+.tv-search-cross-fail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin: 0 0 .55rem;
+}
+.tv-search-cross-fail button {
+  min-height: 2.1rem;
+  padding: .24rem .8rem;
+  font-size: .85rem;
+}
 .tv-search-query {
   display: block;
-  min-height: 2.8rem;
-  padding: .55rem .68rem;
-  margin-bottom: .55rem;
+  min-height: 2.45rem;
+  padding: .42rem .62rem;
+  margin-bottom: .4rem;
   border: 1px solid var(--tv-border);
   border-radius: var(--tv-radius-sm);
-  font-size: 1.38rem;
+  font-size: 1.24rem;
   font-weight: var(--hg-fw-600, 600);
   letter-spacing: .04em;
   overflow-wrap: break-word;
@@ -62,30 +83,30 @@
   background: rgba(255, 255, 255, .06);
 }
 .tv-search-hint {
-  margin: 0 0 .65rem;
-  font-size: .82rem;
-  line-height: 1.4;
+  margin: 0 0 .45rem;
+  font-size: .8rem;
+  line-height: 1.35;
   color: var(--tv-muted);
 }
 .tv-search-keyboard {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: .45rem;
+  gap: .32rem;
 }
 .tv-search-keyboard button {
   min-width: 0;
-  min-height: 2.5rem;
-  padding: .2rem;
-  font-size: 1rem;
+  min-height: 2.15rem;
+  padding: .16rem;
+  font-size: .95rem;
   border-radius: .45rem;
 }
 .tv-search-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: .65rem;
-  margin: .65rem 0;
+  gap: .5rem;
+  margin: .5rem 0 0;
 }
-.tv-search-actions button { min-height: 2.5rem; padding: .45rem .8rem; }
+.tv-search-actions button { min-height: 2.25rem; padding: .35rem .75rem; }
 
 .tv-search-results { min-width: 0; }
 .tv-search-grid {
@@ -104,7 +125,6 @@
   overflow-wrap: break-word;
   word-break: break-word;
   overflow-wrap: anywhere;
-  min-height: 2.7em;
 }
 .tv-search-grid .tv-card:focus strong,
 .tv-search-grid .tv-card:focus .tv-card-title { color: #fff; }
@@ -115,5 +135,6 @@
 /* Chrome 60-83 legacy flex-gap fallbacks for Search */
 html[data-legacy-flex-gap] .tv-search-head > * + * { margin-left: .75rem; }
 html[data-legacy-flex-gap] .tv-search-sync-badge > * + *,
-html[data-legacy-flex-gap] .tv-search-sync-error > * + * { margin-left: .4rem; }
-html[data-legacy-flex-gap] .tv-search-actions > button { margin-right: .65rem; margin-bottom: .45rem; }
+html[data-legacy-flex-gap] .tv-search-sync-error > * + *,
+html[data-legacy-flex-gap] .tv-search-cross-fail > * + * { margin-left: .45rem; }
+html[data-legacy-flex-gap] .tv-search-actions > button { margin-right: .5rem; margin-bottom: .35rem; }

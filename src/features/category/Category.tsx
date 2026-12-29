@@ -638,6 +638,9 @@ export default function Category({ wide, active }: { wide: boolean; active: bool
                   onClick={() => push({ kind: "channel", cate: entry.id, name: entry.label })} />
               );
             })}
+            {mergedEntries.inlineCategories.length > 0 && (capabilities.catalog.topics || capabilities.catalog.tags || capabilities.catalog.authors) && (
+              <span className="ios-category-links-sep" aria-hidden="true" />
+            )}
             {capabilities.catalog.topics && (
               <CollectionLink icon={<ILayers size={15} />} title={tr("common.collections")}
                 onClick={() => push({ kind: "topics" })} />

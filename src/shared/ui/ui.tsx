@@ -133,7 +133,7 @@ export function ToastHost({ bottomOffset }: { bottomOffset?: number } = {}) {
               </div>
               <div className="text-[12px] text-dim leading-tight mt-0.5 truncate">{t.line.host}</div>
             </div>
-            <div className="ml-1.5 flex items-baseline gap-0.5 shrink-0 pl-2.5 border-l border-white/10">
+            <div className="ml-1.5 flex items-baseline gap-0.5 shrink-0 pl-2.5 border-l border-[var(--ios-edge)]">
               <span
                 className={`text-[16px] font-bold tabular-nums ${
                   t.line.ms <= 0

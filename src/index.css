@@ -37,19 +37,6 @@
   --color-blue: var(--p-primary);
   --color-danger: var(--p-danger);
   --color-on-danger: var(--p-on-danger);
-  --color-outline: var(--p-outline, var(--p-dim));
-  --color-outline-variant: var(--p-outline-variant, var(--ios-edge));
-  --color-secondary: var(--p-secondary, var(--p-mut));
-  --color-on-secondary: var(--p-on-secondary, var(--p-on-primary));
-  --color-tertiary: var(--p-tertiary, var(--p-accent));
-  --color-on-tertiary: var(--p-on-tertiary, var(--p-on-primary));
-  --color-tc: var(--p-tc, var(--p-pc));
-  --color-on-tc: var(--p-on-tc, var(--p-on-pc));
-  --color-danger-c: var(--p-danger-c, var(--p-s2));
-  --color-on-danger-c: var(--p-on-danger-c, var(--p-danger));
-  --color-inv-surface: var(--p-inv-surface, var(--p-on));
-  --color-inv-on-surface: var(--p-inv-on-surface, var(--p-bg));
-  --color-inv-primary: var(--p-inv-primary, var(--p-primary));
 }
 
 @layer base {
@@ -412,7 +399,7 @@ html.theme-light .plat-macos .win-main {
 }
 
 .desktop-video-meta {
-  position: absolute; left: 26px; right: 108px; bottom: 84px; z-index: 10;
+  position: absolute; left: 26px; right: 108px; bottom: 88px; z-index: 10;
   max-width: 620px; pointer-events: none;
   transition: opacity .18s ease, transform .18s cubic-bezier(.22,1,.36,1);
 }
@@ -506,7 +493,11 @@ html.theme-light .plat-macos .win-main {
 .player-root.is-locked .desktop-context-header,
 .player-root.is-locked .mobile-idle-chrome { visibility: hidden; }
 .player-root[data-clean="true"] .desktop-feed-bottom-scrim { display: none; }
-.desktop-control-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 44px; height: auto; }
+.desktop-control-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; min-height: 44px; height: 44px; white-space: nowrap; }
+.desktop-controls.is-compact .desktop-control-row { gap: 4px; }
+.desktop-controls.is-compact .player-line-btn-label { display: none; }
+.desktop-controls.is-compact .player-control { padding: 0 6px; }
+.player-more-menu { width: 176px; }
 .player-control {
   min-height: 36px; min-width: 36px; height: 36px; padding: 0 8px; border-radius: 999px;
   display: inline-flex; align-items: center; justify-content: center;

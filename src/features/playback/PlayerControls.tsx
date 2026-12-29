@@ -2,7 +2,7 @@ import { Button, Input } from "../../shared/ui/ios/controls";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { fmtTime } from "../../shared/api/api";
 import { useSeekInput } from "./useSeekInput";
-import { ICheck, ICompress, IDanmaku, IExpand, IGlobe, ILockF, IMoon, INext, IPauseF, IPip, IPlayF, IPortraitDock, IPortraitDockExit, IRefresh, ITheater, IVertSwap, IVol, IVolMute } from "../../shared/ui/icons";
+import { ICheck, ICompress, IDanmaku, IExpand, IGlobe, ILockF, IMoon, IMore, INext, IPauseF, IPip, IPlayF, IPortraitDock, IPortraitDockExit, IRefresh, ITheater, IVertSwap, IVol, IVolMute } from "../../shared/ui/icons";
 import {
   clampSleepMinutes,
   clearSleepTimer,
@@ -243,38 +243,43 @@ const PlayerSleepMenu = memo(function PlayerSleepMenu({
   onToggle,
   onClose,
   boxRef,
+  hideTriggerWhenOff = false,
 }: {
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
   boxRef: RefObject<HTMLDivElement | null>;
+  hideTriggerWhenOff?: boolean;
 }) {
   const sleep = useSleepTimer();
   const [sleepCustom, setSleepCustom] = useState("");
   const focusTrigger = () => {
-    boxRef.current?.querySelector<HTMLButtonElement>(".player-sleep-btn")?.focus();
+    boxRef.current?.querySelector<HTMLButtonElement>(".player-sleep-btn, .player-more-btn")?.focus();
   };
+  if (hideTriggerWhenOff && !open && sleep.mode === "off") return null;
   return (
     <div className="player-speed-slot">
-      <Button
-        className={`player-control player-sleep-btn ${open || sleep.mode !== "off" ? "is-on" : ""}`}
-        aria-label={tr("sleepTimer.title")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        data-tooltip={sleep.mode === "countdown"
-          ? `${tr("sleepTimer.title")} · ${formatSleepRemaining(sleep.remainingMs)}`
-          : sleep.mode === "episode"
-            ? `${tr("sleepTimer.title")} · ${tr("sleepTimer.afterEpisode")}`
-            : tr("sleepTimer.title")}
-        onClick={onToggle}
-      >
-        <IMoon size={16} strokeWidth={1.7} />
-        {sleep.mode !== "off" && (
-          <span className="player-sleep-btn-label">
-            {sleep.mode === "countdown" ? formatSleepRemaining(sleep.remainingMs) : tr("sleepTimer.afterEpisodeShort")}
-          </span>
-        )}
-      </Button>
+      {(!hideTriggerWhenOff || sleep.mode !== "off") && (
+        <Button
+          className={`player-control player-sleep-btn ${open || sleep.mode !== "off" ? "is-on" : ""}`}
+          aria-label={tr("sleepTimer.title")}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          data-tooltip={sleep.mode === "countdown"
+            ? `${tr("sleepTimer.title")} · ${formatSleepRemaining(sleep.remainingMs)}`
+            : sleep.mode === "episode"
+              ? `${tr("sleepTimer.title")} · ${tr("sleepTimer.afterEpisode")}`
+              : tr("sleepTimer.title")}
+          onClick={onToggle}
+        >
+          <IMoon size={16} strokeWidth={1.7} />
+          {sleep.mode !== "off" && (
+            <span className="player-sleep-btn-label">
+              {sleep.mode === "countdown" ? formatSleepRemaining(sleep.remainingMs) : tr("sleepTimer.afterEpisodeShort")}
+            </span>
+          )}
+        </Button>
+      )}
       {open && (
         <div
           className="player-speed-menu player-popover-menu player-sleep-menu"
@@ -410,6 +415,112 @@ const PlayerSleepMenu = memo(function PlayerSleepMenu({
   );
 });
 
+const PlayerMoreMenu = memo(function PlayerMoreMenu({
+  open,
+  onToggle,
+  onClose,
+  onOpenSleep,
+  swipeEp,
+  onToggleSwipe,
+  onLock,
+  onOpenShortcuts,
+  boxRef,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onOpenSleep: () => void;
+  swipeEp: boolean;
+  onToggleSwipe?: () => void;
+  onLock: () => void;
+  onOpenShortcuts?: () => void;
+  boxRef: RefObject<HTMLDivElement | null>;
+}) {
+  const focusTrigger = () => {
+    boxRef.current?.querySelector<HTMLButtonElement>(".player-more-btn")?.focus();
+  };
+  return (
+    <div className="player-speed-slot">
+      <Button
+        className={`player-control player-more-btn ${open || swipeEp ? "is-on" : ""}`}
+        aria-label={tr("common.more")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-tooltip={tr("common.more")}
+        onClick={onToggle}
+      >
+        <IMore size={18} strokeWidth={1.7} />
+      </Button>
+      {open && (
+        <div
+          className="player-speed-menu player-popover-menu player-more-menu"
+          role="menu"
+          aria-label={tr("common.more")}
+          onKeyDownCapture={(event) => {
+            const entries = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"],[role="menuitemcheckbox"]')];
+            const index = entries.indexOf(document.activeElement as HTMLButtonElement);
+            if (event.key === "Escape") {
+              event.preventDefault(); event.stopPropagation(); onClose();
+              focusTrigger();
+            } else if (event.key === "Tab") {
+              onClose();
+              focusTrigger();
+            } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+              event.preventDefault(); event.stopPropagation();
+              const next = event.key === "Home" ? 0 : event.key === "End" ? entries.length - 1
+                : (index + (event.key === "ArrowDown" ? 1 : -1) + entries.length) % entries.length;
+              entries[next]?.focus();
+            }
+          }}
+        >
+          {onToggleSwipe && (
+            <Button
+              role="menuitemcheckbox"
+              aria-checked={swipeEp}
+              onClick={() => {
+                onToggleSwipe();
+                onClose();
+                focusTrigger();
+              }}
+            >
+              <span className="inline-flex items-center gap-2"><IVertSwap size={15} /><span>{tr("player.swipeForEpisodes")}</span></span>
+              {swipeEp && <ICheck size={14} />}
+            </Button>
+          )}
+          <Button
+            role="menuitem"
+            onClick={() => {
+              onClose();
+              onLock();
+            }}
+          >
+            <span className="inline-flex items-center gap-2"><ILockF size={14} /><span>{tr("player.lockPlaybackControls")}</span></span>
+          </Button>
+          <Button
+            role="menuitem"
+            onClick={() => {
+              onOpenSleep();
+            }}
+          >
+            <span className="inline-flex items-center gap-2"><IMoon size={14} /><span>{tr("sleepTimer.title")}</span></span>
+          </Button>
+          {onOpenShortcuts && (
+            <Button
+              role="menuitem"
+              onClick={() => {
+                onClose();
+                onOpenShortcuts();
+              }}
+            >
+              <span className="inline-flex items-center gap-2"><IHelpCircle size={15} /><span>{tr("common.keyboardShortcuts")}</span></span>
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
+
 const PlayerControls = memo(function PlayerControls({
   videoFit, onVideoFit, paused, clock, duration, buffered = 0, rate, muted, volume, theater = false, fullscreen = false,
   portraitDockVisible = false, portraitDocked = false, portraitDockBusy = false, pipVisible = false, pipActive = false, hasDock = false, dockInset = 0,
@@ -418,14 +529,32 @@ const PlayerControls = memo(function PlayerControls({
   onToggle, onSeek, onSeekInteraction, onScrubbingChange, onRate, onMute, onVolume, onLock, onTheater, onPortraitDock, onTogglePip, onFullscreen,
   tracks, onNext, onReplay, onToggleSwipe, onToggleQuality, onOpenLines, onOpenShortcuts, danmakuOn = false, onOpenDanmaku,
 }: Props) {
-  const [openMenu, setOpenMenu] = useState<"speed" | "quality" | "line" | "sleep" | null>(null);
+  const [openMenu, setOpenMenu] = useState<"speed" | "quality" | "line" | "sleep" | "more" | null>(null);
+  const [narrowBar, setNarrowBar] = useState(false);
   const speedOpen = openMenu === "speed";
   const qualityOpen = openMenu === "quality";
   const lineOpen = openMenu === "line";
   const sleepOpen = openMenu === "sleep";
+  const moreOpen = openMenu === "more";
   const toggleSleepMenu = useCallback(() => setOpenMenu((m) => (m === "sleep" ? null : "sleep")), []);
+  const toggleMoreMenu = useCallback(() => setOpenMenu((m) => (m === "more" ? null : "more")), []);
+  const openSleepFromMore = useCallback(() => setOpenMenu("sleep"), []);
   const closeSleepMenu = useCallback(() => setOpenMenu(null), []);
   const boxRef = useRef<HTMLDivElement>(null);
+  const compactBar = hasDock || narrowBar;
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const sync = () => {
+      const w = el.clientWidth;
+      if (w > 0) setNarrowBar(w < 860);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const quickLinesRef = useRef(quickLines);
   quickLinesRef.current = quickLines;
   const onMenuOpenChangeRef = useRef(onMenuOpenChange);
@@ -448,13 +577,17 @@ const PlayerControls = memo(function PlayerControls({
       : openMenu === "quality"
         ? ".player-quality-btn"
         : openMenu === "sleep"
-          ? ".player-sleep-btn"
-          : ".player-line-btn";
+          ? ".player-sleep-btn, .player-more-btn"
+          : openMenu === "more"
+            ? ".player-more-btn"
+            : ".player-line-btn";
     const closeMenu = () => {
       setOpenMenu(null);
       boxRef.current?.querySelector<HTMLButtonElement>(triggerSelector)?.focus();
     };
-    const frame = requestAnimationFrame(() => boxRef.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')?.focus());
+    const frame = requestAnimationFrame(() =>
+      boxRef.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"], [role="menuitem"], [role="menuitemcheckbox"]')?.focus(),
+    );
     const outside = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpenMenu(null); };
     const isCovered = () => !boxRef.current || Boolean(boxRef.current.closest("[inert]"));
     const onEscape = (e: KeyboardEvent) => {
@@ -495,7 +628,7 @@ const PlayerControls = memo(function PlayerControls({
   }, [visible, openMenu, showQuickLinePopover, hasDynamicQualities, isLegacyTwoQuality]);
 
   return (
-    <div ref={boxRef} className={`desktop-controls ${fullscreen ? "is-fullscreen" : ""} ${hasDock ? "has-dock" : ""} ${visible ? "" : "is-hidden"}`}
+    <div ref={boxRef} className={`desktop-controls ${fullscreen ? "is-fullscreen" : ""} ${hasDock ? "has-dock" : ""} ${compactBar ? "is-compact" : ""} ${visible ? "" : "is-hidden"}`}
       style={hasDock ? undefined : dockInset ? { right: dockInset } : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={event => {
@@ -530,7 +663,7 @@ const PlayerControls = memo(function PlayerControls({
             <INext size={18} strokeWidth={1.7} />
           </Button>
         )}
-        {onToggleSwipe && (
+        {!compactBar && onToggleSwipe && (
           <Button className={`player-control player-swipe-btn ${swipeEp ? "is-on" : ""}`} aria-label={tr("player.swipeForEpisodes")} aria-pressed={swipeEp}
             data-tooltip={`${tr("player.wheelOrKeyEpisodeSwitch")} · ${swipeEp ? tr("common.enabled") : tr("common.disabled")}`} onClick={onToggleSwipe}>
             <IVertSwap size={19} strokeWidth={1.7} />
@@ -679,13 +812,27 @@ const PlayerControls = memo(function PlayerControls({
               onChange={(e) => onVolume(Number(e.target.value))} />
           </div>
         </div>
-        <Button className="player-control player-lock-btn" aria-label={tr("player.lockPlaybackControls")} aria-pressed={false} data-tooltip={tr("player.lockPlaybackControls")} onClick={onLock}><ILockF size={18} /></Button>
-        <PlayerSleepMenu open={sleepOpen} onToggle={toggleSleepMenu} onClose={closeSleepMenu} boxRef={boxRef} />
-        {onOpenShortcuts && (
+        {!compactBar && (
+          <Button className="player-control player-lock-btn" aria-label={tr("player.lockPlaybackControls")} aria-pressed={false} data-tooltip={tr("player.lockPlaybackControls")} onClick={onLock}><ILockF size={18} /></Button>
+        )}
+        <PlayerSleepMenu open={sleepOpen} onToggle={toggleSleepMenu} onClose={closeSleepMenu} boxRef={boxRef} hideTriggerWhenOff={compactBar} />
+        {compactBar ? (
+          <PlayerMoreMenu
+            open={moreOpen}
+            onToggle={toggleMoreMenu}
+            onClose={closeSleepMenu}
+            onOpenSleep={openSleepFromMore}
+            swipeEp={swipeEp}
+            onToggleSwipe={onToggleSwipe}
+            onLock={onLock}
+            onOpenShortcuts={onOpenShortcuts}
+            boxRef={boxRef}
+          />
+        ) : fullscreen && onOpenShortcuts ? (
           <Button className="player-control player-shortcuts-btn" aria-label={tr("common.keyboardShortcuts")} data-tooltip={`${tr("common.keyboardShortcuts")} ?`} onClick={onOpenShortcuts}>
             <IHelpCircle size={18} strokeWidth={1.7} />
           </Button>
-        )}
+        ) : null}
         <span className="player-control-sep" aria-hidden="true" />
         <VideoFitButton fit={videoFit} onChange={onVideoFit} />
         {!fullscreen && !portraitDocked && onTheater && (

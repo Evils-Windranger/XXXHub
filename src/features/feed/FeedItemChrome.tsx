@@ -474,11 +474,11 @@ const FeedItemChrome = memo(function FeedItemChrome({
         </div>
       )}
       {isActive && err && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center pb-[18%] px-4 pointer-events-none">
-          <div className="max-w-[min(320px,calc(100vw-32px))] rounded-[22px] px-6 py-5 flex flex-col items-center gap-3 text-[14px] text-white/95 border border-white/15 shadow-2xl pointer-events-auto" style={{ background: "rgba(24,24,28,.92)" }}>
+        <div className="absolute inset-0 z-20 flex items-center justify-center pb-[22%] px-4 max-[479px]:pr-[68px] pointer-events-none">
+          <div className="w-full max-w-[min(320px,calc(100vw-32px))] max-[479px]:max-w-[288px] rounded-[22px] px-5 py-4 sm:px-6 sm:py-5 flex flex-col items-center gap-3 text-[14px] text-white/95 border border-white/15 shadow-2xl pointer-events-auto" style={{ background: "rgba(24,24,28,.92)" }}>
             <span className="font-semibold">{tr("feed.videoTemporarilyUnavailable")}</span>
             <span className="text-[12px] text-white/75 max-w-[268px] leading-relaxed text-center break-words">{err}</span>
-            <Button className="mt-1 w-full min-h-10 px-6 rounded-full bg-white text-[#191919] text-[13.5px] font-semibold pressable" onClick={onRetryStream}>{tr("common.retry")}</Button>
+            <Button className="mt-1 w-full min-h-[44px] px-6 rounded-full bg-white text-[#191919] text-[13.5px] font-semibold pressable" onClick={onRetryStream}>{tr("common.retry")}</Button>
             <ErrorRecoveryActions variant="overlay" error={err} onRetry={onSiteAccessResolved}
               onSiteAccessResolved={onSiteAccessResolved} recoveryKey={recoveryKey} />
           </div>
