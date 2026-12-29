@@ -665,7 +665,7 @@ jobs:
             --ci \
             --target aarch64 \
             --ignore-version-mismatches \
-            --config '{"build":{"beforeBuildCommand":""}}'
+            --config '{"build":{"beforeBuildCommand":""},"bundle":{"icon":["icons/ohos/app-foreground.png","icons/ohos/app-background.png","icons/ohos/app-starticon.png"]}}'
           build_rc=$?
           set -e
           echo "cargo tauri ohos build exited with: $build_rc"
