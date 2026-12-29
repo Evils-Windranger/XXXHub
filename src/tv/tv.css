@@ -1050,6 +1050,7 @@ html[data-cover-aspect="square"] .tv-grid:not([data-tv-region="topics"]) { grid-
 .tv-pref-card .tv-options button,
 .tv-pref-toggle-row > button { padding: .36rem .68rem; min-height: 2.15rem; font-size: .9rem; }
 .tv-pref-step-divider { width: 1px; height: 1.3rem; background: var(--tv-border); align-self: center; margin: 0 .06rem; }
+.tv-pref-subblock { margin-top: .55rem; padding-top: .55rem; border-top: 1px solid var(--tv-border); }
 
 .tv-about-head { display: flex; align-items: center; gap: .65rem; margin-bottom: .5rem; }
 .tv-about-head h3 { margin: 0; }

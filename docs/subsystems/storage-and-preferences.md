@@ -83,6 +83,7 @@
 | `hghubx_tv_display_v1` | `hghubx.tv.display.v1` | TV 端画面过扫描边距（`{ horizontal, top, bottom }`，`0–12`，映射为 `--tv-inset-*`） |
 | `hghubx_tv_playback_v1` | `hghubx-tv-playback-v1` | TV 端连播、倍速（`0.5×`–`5×`）、编码、画面增强（`pictureEnhancement`，旧记录默认关闭）、跳过片头/片尾（`skipIntroSecs`/`skipOutroSecs`，`0–600` 秒）、HLS 插播广告过滤（`hlsAdFilter`，默认关闭，同步 Rust 媒体层）与 OLED 防烧屏（`oledGuard`）偏好 |
 | `hghubx_tv_pin_v1` | — | TV 端 4 位启动解锁 PIN 码开关与盐值摘要（不存明文密码） |
+| `hghubx_tv_pin_relock_v1` | — | TV 端启动 PIN 自动重新锁定定时（`{ version: 1, minutes }`，`0` 为退出或切至后台立即锁定，范围 `0–240` 分钟，默认 `0`） |
 | `hghubx_authors_cache_v1` | — | 创作者目录与关注列表本地缓存（`authorDirectory.ts`） |
 | `hghubx_discovery_cache_v1:`（前缀） | — | 发现/专题页按固定 `hghubx_discovery_cache_v1:${baseKey}` 键存 `{ scopeKey, data }`（读取校验 `${sourceId}:${lineEpoch}`，避免切线泄露旧键），内存侧 LRU 上限 16 条（`Discover.tsx`） |
 | `hghubx_hot_tags_cache_v1` | — | 搜索页热门标签本地缓存（`SearchTags.tsx`） |
@@ -191,6 +192,7 @@
   凑满 4 位时 `appendDigit` 同步清空输入缓冲并回调 `onComplete`，confirm 与 draft 不一致时清
   draft 回 `enter`；`verify` 连续失败 5 次进入 15 秒冷却。成功后写盐值 SHA-256 摘要到
   `hghubx_tv_pin_v1`（同步 sha256，兼容无 `crypto.subtle` 的旧 WebView），会话解锁态只存内存。
+  自动重新锁定策略独立保存在 `hghubx_tv_pin_relock_v1`（默认 `0`，支持预设 `立即 / 1 / 5 / 15 / 30 / 60 分钟` 及 `±1 / ±5 分钟` 自定义调节至 `240 分钟`）：设为 `0` 时在 `TvApp` 退出前（`notifyTvPinAppExit`）或页面切至后台（`visibilitychange` 隐藏 / `pagehide`）立即调用 `lockTvSession()`，解决 Android TV 退后台保活后再次进入跳过密码的问题；设为 `> 0` 分钟时，在离开应用满设定时长返回前台或非播放态（未检测到在播 `<video>` / 原生镜像视频）连续无操作满设定时长后自动重锁。
   启动解锁页保留标题、PIN 输入提示与必要的错误反馈，不加装饰性副标题或页脚说明。
 
 ## 约束与失败行为

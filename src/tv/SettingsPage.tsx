@@ -54,7 +54,13 @@ import { autoLineEnabled } from "../shared/network/autoLine";
 import { Logo } from "../shared/ui/icons";
 import { UsageAgreementText } from "../shared/ui/UsageAgreement";
 import { setTvDisplay, useTvDisplay } from "./display";
-import { lockTvSession, useTvPin } from "./pinLock";
+import {
+  lockTvSession,
+  setTvPinRelockMinutes,
+  TV_PIN_RELOCK_MAX_MINUTES,
+  TV_PIN_RELOCK_PRESETS,
+  useTvPin,
+} from "./pinLock";
 import { setPlaybackPreferences, TV_PLAYBACK_RATES, usePlaybackPreferences } from "./preferences";
 import { focusElement } from "./remote";
 import SettingsSourcesPanel from "./SettingsSourcesPanel";
@@ -1182,17 +1188,91 @@ export default memo(function SettingsPage({
                     </button>
                   </div>
                   {pin.enabled && (
-                    <div className="tv-options tv-settings-row-gap" data-tv-region="pin-options">
-                      <button
-                        data-tv-focus="pin-change"
-                        onClick={() => { setToast(null); setPinModal("change"); }}
-                      >
-                        {tr("tv.change4DigitPin")}
-                      </button>
-                      <button data-tv-focus="pin-lock-now" onClick={() => lockTvSession()}>
-                        {tr("tv.lockAppNow")}
-                      </button>
-                    </div>
+                    <>
+                      <div className="tv-options tv-settings-row-gap" data-tv-region="pin-options">
+                        <button
+                          data-tv-focus="pin-change"
+                          onClick={() => { setToast(null); setPinModal("change"); }}
+                        >
+                          {tr("tv.change4DigitPin")}
+                        </button>
+                        <button data-tv-focus="pin-lock-now" onClick={() => lockTvSession()}>
+                          {tr("tv.lockAppNow")}
+                        </button>
+                      </div>
+                      <div className="tv-pref-subblock">
+                        <div className="tv-pref-head">
+                          <h3 id="tv-pin-relock-label">{tr("tv.pinAutoRelock")}</h3>
+                          <span className="tv-pref-value">
+                            {pin.relockMinutes === 0
+                              ? tr("tv.pinRelockImmediate")
+                              : tr("tv.pinRelockMinutes", pin.relockMinutes)}
+                          </span>
+                        </div>
+                        <p className="tv-pref-effect">
+                          {pin.relockMinutes === 0
+                            ? tr("tv.pinRelockImmediateDesc")
+                            : tr("tv.pinRelockTimedDesc", pin.relockMinutes)}
+                        </p>
+                        <div
+                          className="tv-options"
+                          role="group"
+                          aria-labelledby="tv-pin-relock-label"
+                          data-tv-region="pin-relock"
+                        >
+                          {TV_PIN_RELOCK_PRESETS.map((mins) => (
+                            <button
+                              key={mins}
+                              data-tv-focus={`pin-relock-${mins}`}
+                              aria-pressed={pin.relockMinutes === mins}
+                              onClick={() => {
+                                try {
+                                  const next = setTvPinRelockMinutes(mins);
+                                  showInfo(
+                                    next === 0
+                                      ? tr("tv.pinRelockUpdatedImmediate")
+                                      : tr("tv.pinRelockUpdatedMinutes", next),
+                                  );
+                                } catch (cause) {
+                                  showError(cause instanceof Error ? cause.message : String(cause));
+                                }
+                              }}
+                            >
+                              {mins === 0 ? tr("tv.pinRelockImmediate") : tr("tv.pinRelockMinutes", mins)}
+                            </button>
+                          ))}
+                          <span className="tv-pref-step-divider" aria-hidden="true" />
+                          {([-5, -1, 1, 5] as const).map((delta) => {
+                            const disabled = delta < 0
+                              ? pin.relockMinutes <= 0
+                              : pin.relockMinutes >= TV_PIN_RELOCK_MAX_MINUTES;
+                            return (
+                              <button
+                                key={delta}
+                                data-tv-focus={`pin-relock-${delta < 0 ? `minus-${-delta}` : `plus-${delta}`}`}
+                                disabled={disabled}
+                                onClick={() => {
+                                  try {
+                                    const next = setTvPinRelockMinutes(pin.relockMinutes + delta);
+                                    showInfo(
+                                      next === 0
+                                        ? tr("tv.pinRelockUpdatedImmediate")
+                                        : tr("tv.pinRelockUpdatedMinutes", next),
+                                    );
+                                  } catch (cause) {
+                                    showError(cause instanceof Error ? cause.message : String(cause));
+                                  }
+                                }}
+                              >
+                                {delta < 0
+                                  ? tr("tv.pinRelockStepMinus", -delta)
+                                  : tr("tv.pinRelockStepPlus", delta)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
 

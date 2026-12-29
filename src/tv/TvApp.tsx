@@ -4,6 +4,7 @@ import { formatUserError } from "../shared/api/errorFormat";
 import { N_, tr, trDynamic, useLocale } from "../shared/i18n";
 import type { LanHandoffPayload, SourceCookiesUpdatedEvent } from "../shared/lan/types";
 import { exitApp } from "../shared/lib/appLifecycle";
+import { notifyTvPinAppExit } from "./pinLock";
 import { runBack } from "../shared/lib/back";
 import QuickLanguageBar from "../shared/ui/QuickLanguageBar";
 import { IHome, IGrid, ISearch, IStar, ISettings, ILayers, IChevronDown, Logo } from "../shared/ui/icons";
@@ -339,6 +340,7 @@ export default function TvApp(){
     rememberFocus(pageRef.current);
     if(navRef.current.stackLen){setStack(s=>s.slice(0,-1));return;}
     if(navRef.current.tab!==navRef.current.defaultTab){setTab(navRef.current.defaultTab);return;}
+    notifyTvPinAppExit();
     void exitApp().catch(() => {});
   },[]);
   useEffect(()=>{
