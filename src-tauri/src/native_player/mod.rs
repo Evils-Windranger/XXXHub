@@ -3,6 +3,8 @@
 //! the player ABI.
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "ios")]
+pub(crate) mod ios;
 #[cfg(any(
     target_os = "windows",
     target_os = "macos",
@@ -326,6 +328,10 @@ fn dispatch(owner: &str, action: &str, url: Option<&str>, value: f64) -> Result<
     {
         android::dispatch(owner, action, url, value)
     }
+    #[cfg(target_os = "ios")]
+    {
+        ios::dispatch(owner, action, url, value)
+    }
     #[cfg(any(
         target_os = "windows",
         target_os = "macos",
@@ -336,6 +342,7 @@ fn dispatch(owner: &str, action: &str, url: Option<&str>, value: f64) -> Result<
     }
     #[cfg(not(any(
         target_os = "android",
+        target_os = "ios",
         target_os = "windows",
         target_os = "macos",
         all(target_os = "linux", not(target_env = "ohos"))
@@ -359,6 +366,10 @@ pub async fn native_player_capabilities() -> Value {
             "decoderModes": if ok { json!(["auto", "hw-copy", "sw"]) } else { json!([]) },
         });
     }
+    #[cfg(target_os = "ios")]
+    {
+        return ios::capabilities();
+    }
     #[cfg(any(
         target_os = "windows",
         target_os = "macos",
@@ -378,6 +389,7 @@ pub async fn native_player_capabilities() -> Value {
     }
     #[cfg(not(any(
         target_os = "android",
+        target_os = "ios",
         target_os = "windows",
         target_os = "macos",
         all(target_os = "linux", not(target_env = "ohos"))
@@ -428,7 +440,9 @@ pub async fn native_player_command(
             "seek" => (0.0..=31_536_000.0).contains(&value),
             "volume" => (0.0..=1.0).contains(&value),
             "rate" => (0.1..=8.0).contains(&value),
-            "fit" => cfg!(target_os = "android") && [0.0, 1.0, 2.0].contains(&value),
+            "fit" => cfg!(any(target_os = "android", target_os = "ios")) && [0.0, 1.0, 2.0].contains(&value),
+            "rotation" => cfg!(target_os = "ios") && [0.0, 90.0].contains(&value),
+            "pip" => cfg!(target_os = "ios") && [0.0, 1.0].contains(&value),
             "layout" => rect.is_some_and(|r| r.iter().all(|v| (0.0..=1.0).contains(v))),
             _ => false,
         }
@@ -440,6 +454,10 @@ pub async fn native_player_command(
     let opening = if action == "open" {
         let (kind, query) =
             parse_native_route(route.as_deref().unwrap_or_default()).ok_or_else(unavailable)?;
+        #[cfg(target_os = "ios")]
+        if kind == LeaseKind::Flv && ios::active_backend() == ios::IosBackend::AvPlayer {
+            return Err(unavailable());
+        }
         let origin = crate::ios_media_http::origin().await?;
         let leased_url = format!("{origin}{}?native={session}", kind.path());
         Some((kind, query.to_owned(), leased_url))
@@ -481,6 +499,11 @@ pub async fn native_player_command(
         #[cfg(target_os = "android")]
         if action == "layout" {
             android::layout(&session, rect.ok_or(())?)?;
+            return Ok(Value::Null);
+        }
+        #[cfg(target_os = "ios")]
+        if action == "layout" {
+            ios::layout(&session, rect.ok_or(())?)?;
             return Ok(Value::Null);
         }
         dispatch(&session, &action, None, value)

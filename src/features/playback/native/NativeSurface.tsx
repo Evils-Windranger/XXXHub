@@ -1,13 +1,15 @@
 import { forwardRef, useCallback, useLayoutEffect, useRef } from "react";
-import { isAndroid } from "../../../shared/api/api";
+import { isAndroid, isIos } from "../../../shared/api/api";
 import { DanmakuCanvas } from "../../danmaku/DanmakuCanvas";
 import type { VideoHandle } from "../VideoSurface";
 import { startNative, type NativeProps } from "./controller";
 import { PlaybackStatsOverlay } from "./PlaybackStatsOverlay";
 import "./native.css";
 
+const usesUnderlay = isAndroid || isIos;
+
 function enhanceFilter(enhancement: NativeProps["pictureEnhancement"]): string | undefined {
-  if (isAndroid || !enhancement?.enabled) return undefined;
+  if (usesUnderlay || !enhancement?.enabled) return undefined;
   switch (enhancement.strength) {
     case "strong": return "contrast(1.1) saturate(1.14) brightness(1.02)";
     case "extreme": return "contrast(1.15) saturate(1.2) brightness(1.03)";
@@ -53,7 +55,7 @@ export default forwardRef<VideoHandle, NativeProps>(function NativeSurface(props
   return (
     <div ref={host} data-hg-video-surface="1" className="relative isolate h-full w-full" onClick={props.onClick}>
       <video hidden aria-hidden="true" ref={media} preload="none" />
-      {!isAndroid && <canvas ref={canvas} className={`relative z-[1] w-full h-full bg-black ${props.className ?? ""}`}
+      {!usesUnderlay && <canvas ref={canvas} className={`relative z-[1] w-full h-full bg-black ${props.className ?? ""}`}
         style={{ objectFit: props.fit ?? "contain", ...(filter ? { filter } : undefined) }} />}
       {props.danmaku && <DanmakuCanvas videoRef={media} active {...props.danmaku} />}
       <PlaybackStatsOverlay active={props.active !== false} readStats={readStats} />

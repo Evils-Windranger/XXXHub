@@ -500,13 +500,22 @@ async fn sync_native_media_session(
     #[cfg(target_os = "ios")]
     {
         let _ = &app;
-        let playing = state.playing;
-        let background_play = state.background_play;
-        let muted = state.muted;
-        let buffering = state.buffering;
-        let pip_active = state.pip_active;
         let _ = tauri::async_runtime::spawn_blocking(move || {
-            ios_media_session::sync(playing, background_play, muted, buffering, pip_active);
+            ios_media_session::sync(
+                state.playing,
+                state.background_play,
+                state.muted,
+                state.buffering,
+                state.pip_active,
+                &state.title,
+                &state.artist,
+                &state.album,
+                state.position_ms,
+                state.duration_ms,
+                state.playback_rate,
+                state.can_prev,
+                state.can_next,
+            );
         })
         .await;
         Ok(())
@@ -896,6 +905,7 @@ pub fn run() {
                 ios_layout::bind_file_open_app(app.handle().clone());
                 ios_layout::install_bold_text_observer(app.handle().clone());
                 ios_media_session::bind_app(app.handle().clone());
+                native_player::ios::bind_app(app.handle().clone());
             }
             // macOS 主窗口在此创建：先按系统红绿灯尺寸算出居中位置（见 macos_titlebar.rs）
             #[cfg(target_os = "macos")]
@@ -913,8 +923,15 @@ pub fn run() {
                     if webview.label() == "main" {
                         windows_window::install_main_webview_bounds_sync(&webview);
                     }
+                    #[cfg(target_os = "ios")]
+                    if webview.label() == "main" {
+                        let _ = webview.with_webview(|platform| {
+                            native_player::ios::bind_webview(platform.inner());
+                        });
+                    }
                     #[cfg(not(any(
                         target_os = "windows",
+                        target_os = "ios",
                         all(target_os = "linux", not(target_env = "ohos"))
                     )))]
                     let _ = webview;

@@ -49,7 +49,10 @@
     "iOS": {
       "frameworks": [
         "AVFoundation",
-        "AVFAudio"
+        "AVFAudio",
+        "AVKit",
+        "CoreMedia",
+        "MediaPlayer"
       ]
     }
   },

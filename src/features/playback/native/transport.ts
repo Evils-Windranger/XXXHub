@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isAndroid } from "../../../shared/api/api";
+import { isAndroid, isIos } from "../../../shared/api/api";
 import type { DecoderMode, PlaybackStats } from "./engine";
 
 export type Clock = {
   time: number; duration: number; paused: boolean; ended: boolean;
   ready: boolean; error: boolean; width: number; height: number; live?: boolean;
 };
-type Action = "open" | "play" | "pause" | "close" | "status" | "volume" | "rate" | "fit" | "seek" | "layout";
+type Action = "open" | "play" | "pause" | "close" | "status" | "volume" | "rate" | "fit" | "rotation" | "pip" | "seek" | "layout";
 
 // A command chain per lease preserves ordering (especially pause during startup).
 // Creating a new surface must not resurrect a disposed pending open.
@@ -260,20 +260,27 @@ export function renderFrames(player: Transport, canvas: HTMLCanvasElement, clock
   };
 }
 
-// Media3 renders into a TextureView below the WebView. Clear only the
-// active player's ancestors, never touch overlays or their input handlers.
+// Android Media3 TextureView and iOS AVPlayerLayer render beneath the WebView.
+// Clear only the active player's ancestors, never touch overlays or their input handlers.
 export function exposeTexture(player: Transport, host: HTMLDivElement) {
-  if (!isAndroid) return () => {};
+  if (!isAndroid && !isIos) return () => {};
   const parents: HTMLElement[] = [];
   for (let p: HTMLElement | null = host; p; p = p.parentElement) {
     parents.push(p);
     p.classList.add("hg-native-underlay");
   }
-  let prev = "", raf = 0, dirty = false;
+  let prev = "", prevRot = -1, raf = 0, dirty = false;
   const unit = (n: number) => Math.min(1, Math.max(0, n));
   const position = () => {
     raf = requestAnimationFrame(position);
     if (dirty || !innerWidth || !innerHeight) return;
+    if (isIos) {
+      const rot = host.closest(".fs-landscape") ? 90 : 0;
+      if (rot !== prevRot) {
+        prevRot = rot;
+        void player.send("rotation", rot);
+      }
+    }
     const { left, top, width, height } = host.getBoundingClientRect();
     const rect = [unit(left / innerWidth), unit(top / innerHeight), unit(width / innerWidth), unit(height / innerHeight)];
     const next = rect.map(n => n.toFixed(4)).join(",");

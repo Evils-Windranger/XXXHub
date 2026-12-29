@@ -1108,7 +1108,9 @@ const VideoSurface = forwardRef<VideoHandle, VideoSurfaceProps>(function VideoSu
       if (hadPending) cancelPendingMutedPrep(true);
       armMuteGuard();
       v.muted = true;
-      if (isSlideActive) syncIosWebAudioSession(true);
+      // Keep WebKit AudioSessionIOS in "playback" while foreground video is playing
+      // so toggling mute never pauses <video> in GPUProcess; only park cold-start muted playback.
+      if (isSlideActive && !livePlaying) syncIosWebAudioSession(true);
       return;
     }
     if (!livePlaying) {

@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isAndroid, LOCAL, platform, playlist } from "../../../shared/api/api";
+import { isAndroid, isIos, LOCAL, platform, playlist } from "../../../shared/api/api";
 import { STORAGE_KEYS } from "../../../shared/storage/storage";
 import { isDirectMediaUrl, isFlvMediaUrl } from "../mediaTransport";
 
-export const nativePlatform = isAndroid || ["windows", "macos", "linux"].includes(platform);
+export const nativePlatform = isAndroid || isIos || ["windows", "macos", "linux"].includes(platform);
 
 export type Preference = "auto" | "native" | "web";
 export type DecoderMode = "auto" | "hw-copy" | "sw";
-export type NativeBackend = "mpv" | "media3" | "none";
+export type NativeBackend = "mpv" | "media3" | "avplayer" | "none";
 export type NativeProtocol = "direct" | "hls" | "flv";
 
 export type NativeCapabilities = {
@@ -19,7 +19,7 @@ export type NativeCapabilities = {
 };
 
 export type PlaybackStats = {
-  engine: "mpv" | "media3" | "web";
+  engine: "mpv" | "media3" | "avplayer" | "web";
   decoderMode: DecoderMode;
   hardware: boolean | null;
   decoder: string;
@@ -53,8 +53,18 @@ const EMPTY_CAPS: NativeCapabilities = {
 let caps: NativeCapabilities = EMPTY_CAPS;
 let probed = false;
 let pendingProbe: Promise<NativeCapabilities> | null = null;
+let iosNativeUnderlayCount = 0;
 const listeners = new Set<() => void>();
 let snapshotCache: NativeEngineSnapshot | null = null;
+
+export function isIosNativeUnderlayActive(): boolean {
+  return isIos && iosNativeUnderlayCount > 0;
+}
+
+export function setIosNativeUnderlayActive(active: boolean): void {
+  if (!isIos) return;
+  iosNativeUnderlayCount = Math.max(0, iosNativeUnderlayCount + (active ? 1 : -1));
+}
 
 function notify() {
   snapshotCache = null;
@@ -116,7 +126,9 @@ export function setPlaybackStatsEnabled(enabled: boolean): void {
 function parseCapabilities(raw: unknown): NativeCapabilities {
   if (!raw || typeof raw !== "object") return EMPTY_CAPS;
   const obj = raw as Record<string, unknown>;
-  const backend = obj.backend === "mpv" || obj.backend === "media3" ? obj.backend : "none";
+  const backend = obj.backend === "mpv" || obj.backend === "media3" || obj.backend === "avplayer"
+    ? obj.backend
+    : "none";
   const available = obj.available === true && backend !== "none";
   if (!available) return EMPTY_CAPS;
   const protocols = Array.isArray(obj.protocols)
@@ -130,7 +142,7 @@ function parseCapabilities(raw: unknown): NativeCapabilities {
     backend,
     protocols,
     hevc: obj.hevc === true,
-    decoderModes: decoderModes.length ? decoderModes : ["auto", "hw-copy", "sw"],
+    decoderModes: decoderModes.length ? decoderModes : (backend === "avplayer" ? ["auto"] : ["auto", "hw-copy", "sw"]),
   };
 }
 
@@ -233,21 +245,42 @@ export function directRoute(src: string, direct = false, flv = false): string {
   return resolved?.protocol === "direct" ? resolved.route : "";
 }
 
+const AVPLAYER_UNSUPPORTED_EXT_RE = /\.(?:mkv|webm|ogv|avi|flv)$/i;
+const AVPLAYER_UNSUPPORTED_MIME_RE = /(?:^|[^a-z])video[_/](?:x-matroska|webm|ogg|x-msvideo|x-flv)(?:$|[^a-z])/i;
+
+/** Containers AVFoundation cannot demux directly (MKV/WebM/OGV/AVI/FLV require WebView or libmpv). */
+export function isAvPlayerUnsupportedSource(src: string): boolean {
+  if (!src) return false;
+  try {
+    const parsed = new URL(src);
+    const wrapped = parsed.href.startsWith(`${LOCAL}/`) ? parsed.searchParams.get("u") : null;
+    const target = wrapped ? new URL(wrapped) : parsed;
+    if (AVPLAYER_UNSUPPORTED_EXT_RE.test(target.pathname)) return true;
+    const mimeHint = target.searchParams.get("mime_type") || target.searchParams.get("mime") || target.searchParams.get("content_type");
+    if (mimeHint && AVPLAYER_UNSUPPORTED_MIME_RE.test(mimeHint)) return true;
+    return false;
+  } catch {
+    return AVPLAYER_UNSUPPORTED_EXT_RE.test(src);
+  }
+}
+
 /** Decide whether playback should start in the unified native engine rather than WebView. */
 export function shouldStartNative(
   pref: Preference,
   capabilities: NativeCapabilities,
   protocol: NativeProtocol,
   hasWebOnlyEffects: boolean,
+  src = "",
 ): boolean {
   if (pref === "web") return false;
+  if (capabilities.backend === "avplayer" && isAvPlayerUnsupportedSource(src)) return false;
   if (pref === "native") {
     return capabilities.available ? capabilities.protocols.includes(protocol) : true;
   }
   if (!capabilities.available || !capabilities.protocols.includes(protocol)) return false;
-  // On Android, TextureView renders beneath the WebView so DOM pixel-readback effects
+  // On Android/iOS, native underlay renders beneath the WebView so DOM pixel-readback effects
   // (PictureEnhancement / AmbientGlow) require WebView unless the user forces native.
-  if (isAndroid && hasWebOnlyEffects) return false;
+  if ((isAndroid || isIos) && hasWebOnlyEffects) return false;
   return true;
 }
 

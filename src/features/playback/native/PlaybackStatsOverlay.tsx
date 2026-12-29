@@ -55,7 +55,9 @@ export function PlaybackStatsOverlay({ active, readStats }: Props) {
     ? "libmpv"
     : stats.engine === "media3"
       ? "Media3"
-      : tr("player.engineWeb");
+      : stats.engine === "avplayer"
+        ? "AVPlayer"
+        : tr("player.engineWeb");
   const hwLabel = stats.hardware === true
     ? tr("player.statsHw")
     : stats.hardware === false

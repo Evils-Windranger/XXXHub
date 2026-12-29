@@ -12,6 +12,7 @@ import {
   syncNativePipState,
 } from "./nativePip";
 import { bindVideoWebPipEvents, isVideoInWebPip } from "./webPip";
+import { isIosNativeUnderlayActive } from "./native/engine";
 
 export type MediaSessionActionType =
   | "play"
@@ -239,10 +240,14 @@ type WebAudioSessionLike = {
 };
 
 /** Align WebKit's own AudioSessionIOS (iOS 16.4+) with mute state so GPUProcess stays in sync with host AVAudioSession. */
-export function syncIosWebAudioSession(muted: boolean): void {
+export function syncIosWebAudioSession(muted: boolean, forceAmbient = false): void {
   if (!isIos || typeof navigator === "undefined") return;
   const audioSession = (navigator as Navigator & { audioSession?: WebAudioSessionLike }).audioSession;
   if (!audioSession || typeof audioSession !== "object") return;
+  // Once foreground playback has claimed "playback", do not flip WebKit AudioSessionIOS
+  // back to "ambient" on mid-playback mute (that pauses <video> in GPUProcess).
+  // Only park at "ambient" on cold-start muted playback or session teardown (`forceAmbient`).
+  if (muted && !forceAmbient && audioSession.type === "playback") return;
   const target = muted ? "ambient" : "playback";
   if (audioSession.type !== target) {
     try {
@@ -923,7 +928,8 @@ function syncIosPlaybackActivation(backgroundPlay: boolean, forceSync: boolean, 
   }
   const owner = activeOwner;
   const bg = owner ? owner.backgroundPlay : backgroundPlay;
-  const iosDigest = `1:${bg ? 1 : 0}:0:${buffering ? 1 : 0}`;
+  const iosPip = owner ? owner.pipActive : false;
+  const iosDigest = `1:${bg ? 1 : 0}:0:${buffering ? 1 : 0}:${iosPip ? 1 : 0}`;
   let waitTask: Promise<void>;
   if (!forceSync && iosDigest === lastIosSyncDigest && iosNativeSessionActive && iosPlaybackApplied) {
     waitTask = iosNativeIpcTail;
@@ -946,6 +952,7 @@ function syncIosPlaybackActivation(backgroundPlay: boolean, forceSync: boolean, 
       backgroundPlay: bg,
       muted: false,
       buffering,
+      pipActive: iosPip,
       artworkKey: owner?.artwork?.key ?? "",
       artworkBase64: undefined,
     };
@@ -1015,13 +1022,17 @@ function syncNativeSession(owner: OwnerState, immediate: boolean, forcePosition 
       // transitions to native AVAudioSession so 1.5s position ticks never spam IPC.
       const iosBuffering = owner.playing && !owner.muted && owner.buffering;
       const iosPip = owner.pipActive;
-      const iosDigest = `${owner.playing ? 1 : 0}:${owner.backgroundPlay ? 1 : 0}:${owner.muted ? 1 : 0}:${iosBuffering ? 1 : 0}:${iosPip ? 1 : 0}`;
-      if (iosDigest !== lastIosSyncDigest) {
+      const inProcessNative = isIosNativeUnderlayActive();
+      const dur = safeDuration(owner.duration);
+      const pos = safePosition(owner.position, dur);
+      const rate = safeRate(owner.playbackRate);
+      const iosDigest = inProcessNative
+        ? `${owner.playing ? 1 : 0}:${owner.backgroundPlay ? 1 : 0}:${owner.muted ? 1 : 0}:${iosBuffering ? 1 : 0}:${iosPip ? 1 : 0}|${owner.title}\0${owner.artist}\0${Math.round(dur)}\0${rate.toFixed(2)}\0${owner.canPrev ? 1 : 0}:${owner.canNext ? 1 : 0}`
+        : `${owner.playing ? 1 : 0}:${owner.backgroundPlay ? 1 : 0}:${owner.muted ? 1 : 0}:${iosBuffering ? 1 : 0}:${iosPip ? 1 : 0}`;
+      if (iosDigest !== lastIosSyncDigest || (inProcessNative && forcePosition)) {
         lastIosSyncDigest = iosDigest;
         iosNativeSessionActive = true;
-        if (owner.muted && !iosPip) iosPlaybackApplied = false;
-        const dur = safeDuration(owner.duration);
-        const pos = safePosition(owner.position, dur);
+        if (owner.muted && !iosPip && !inProcessNative) iosPlaybackApplied = false;
         const payload: NativeMediaSessionState = {
           title: owner.title,
           artist: owner.artist,
@@ -1029,7 +1040,7 @@ function syncNativeSession(owner: OwnerState, immediate: boolean, forcePosition 
           playing: owner.playing,
           positionMs: Math.round(pos * 1000),
           durationMs: Math.round(dur * 1000),
-          playbackRate: safeRate(owner.playbackRate),
+          playbackRate: rate,
           canPrev: owner.canPrev,
           canNext: owner.canNext,
           backgroundPlay: owner.backgroundPlay,
@@ -1337,7 +1348,7 @@ function finalizeMediaSessionTeardown(): void {
   iosPendingUnmuteLegacy = false;
   activeIosAudioPreps.clear();
   lastIosSyncDigest = "";
-  syncIosWebAudioSession(true);
+  syncIosWebAudioSession(true, true);
   if (isIos && hadIosSession && hasTauriInvoke()) {
     void enqueueIosNativeIpc(() => invoke("clear_native_media_session"));
   }

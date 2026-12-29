@@ -85,7 +85,7 @@ export function TrackMenu({ video, row }: Props) {
   };
   const entries = list?.chapters ?? [];
   const title = tr("player.tracks");
-  const showDecoderSwitch = engineSnap.capabilities.available || Boolean(owner?.setDecoderMode);
+  const showDecoderSwitch = engineSnap.capabilities.available && engineSnap.capabilities.decoderModes.length > 1;
   const decoderOptions: readonly { value: DecoderMode; label: string }[] = [
     { value: "auto", label: tr("player.decoderAuto") },
     { value: "hw-copy", label: tr("player.decoderHwCopy") },

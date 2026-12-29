@@ -38,11 +38,14 @@ export function EngineChoice({ tv = false }: { tv?: boolean }) {
 
   const statsLabel = tr("player.playbackStats");
 
+  const backendName = snap.capabilities.backend === "mpv"
+    ? "libmpv"
+    : snap.capabilities.backend === "avplayer"
+      ? "AVPlayer"
+      : "Media3";
+  const showDecoderMode = showNativeControls && snap.capabilities.decoderModes.length > 1;
   const backendHint = snap.capabilities.available
-    ? tr(
-        "player.engineDetected",
-        snap.capabilities.backend === "mpv" ? "libmpv" : "Media3",
-      )
+    ? tr("player.engineDetected", backendName)
     : snap.probed
       ? tr("player.engineFallbackWeb")
       : "";
@@ -127,18 +130,20 @@ export function EngineChoice({ tv = false }: { tv?: boolean }) {
               onChange={(next) => setPreference(next as Preference)}
             />
           </div>
-          <div className="ios-settings-row">
-            <div className="flex-1 min-w-0">
-              <div className="text-[14px] text-on">{decoderLabel}</div>
-              <div className="text-[12px] text-mut">{tr("player.decoderModeDesc")}</div>
+          {showDecoderMode && (
+            <div className="ios-settings-row">
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] text-on">{decoderLabel}</div>
+                <div className="text-[12px] text-mut">{tr("player.decoderModeDesc")}</div>
+              </div>
+              <SourceSelect
+                label={decoderLabel}
+                value={snap.decoderMode}
+                groups={[{ options: decoderOptions }]}
+                onChange={(next) => setDecoderMode(next as DecoderMode)}
+              />
             </div>
-            <SourceSelect
-              label={decoderLabel}
-              value={snap.decoderMode}
-              groups={[{ options: decoderOptions }]}
-              onChange={(next) => setDecoderMode(next as DecoderMode)}
-            />
-          </div>
+          )}
         </>
       )}
       <div className="ios-settings-row">

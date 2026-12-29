@@ -5,6 +5,7 @@ import { PageCoveredContext } from "../../../shared/model/pageVisibility";
 import type { VideoHandle, VideoSurfaceProps } from "../VideoSurface";
 import {
   getNativeEngineSnapshot,
+  isAvPlayerUnsupportedSource,
   nativeRoute,
   shouldStartNative,
   subscribeNativeEngine,
@@ -35,13 +36,15 @@ export function withNativeEngine(WebSurface: ForwardRefExoticComponent<VideoSurf
       [route, props.streamKey, props.measurementKey],
     );
     const hasWebOnlyEffects = Boolean(props.pictureEnhancement?.enabled || props.ambientGlow || props.srTestOptions);
-    const preferNative = !!resolved && shouldStartNative(
+    const avUnsupported = engineSnap.capabilities.backend === "avplayer" && isAvPlayerUnsupportedSource(props.src);
+    const preferNative = !!resolved && !avUnsupported && shouldStartNative(
       engineSnap.preference,
       engineSnap.capabilities,
       protocol,
       hasWebOnlyEffects,
+      props.src,
     );
-    const canAttemptNative = !!resolved && engineSnap.preference !== "web" &&
+    const canAttemptNative = !!resolved && !avUnsupported && engineSnap.preference !== "web" &&
       (engineSnap.capabilities.available ? engineSnap.capabilities.protocols.includes(protocol) : engineSnap.preference === "native");
     const [attempt, setAttempt] = useState<{ scope: Scope; state: Transition } | null>(null);
     const current = attempt?.scope === scope ? attempt.state : null;

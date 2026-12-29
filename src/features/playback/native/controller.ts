@@ -1,10 +1,16 @@
 import type { VideoHandle, VideoSurfaceProps } from "../VideoSurface";
 import { consumeExpiredSleepTimer, consumeSleepTimerEpisodeEnd, SLEEP_TIMER_FIRED_EVENT } from "../../../shared/model/sleepTimer";
 import { clearDesktopVideoDimensions, reportDesktopVideoDimensions } from "../../../shared/model/portraitDock";
-import { isAndroid } from "../../../shared/api/api";
-import { isNativePipActive, subscribeNativePip } from "../nativePip";
+import { isAndroid, isIos } from "../../../shared/api/api";
+import { isNativePipActive, registerIosNativePipController, subscribeNativePip } from "../nativePip";
 import { registerVideoPlayWanted } from "../mediaSession";
-import { decoderMode, setDecoderMode as persistDecoderMode, subscribeNativeEngine, type DecoderMode } from "./engine";
+import {
+  decoderMode,
+  setDecoderMode as persistDecoderMode,
+  setIosNativeUnderlayActive,
+  subscribeNativeEngine,
+  type DecoderMode,
+} from "./engine";
 import { connect, exposeTexture, renderFrames, type Clock } from "./transport";
 
 export type NativeProps = VideoSurfaceProps & {
@@ -115,7 +121,16 @@ export function startNative(
     trace: () => {},
   };
   const unbind = registerVideoPlayWanted(video, () => wanted);
-  const stopRendering = isAndroid ? exposeTexture(player, host)
+  const usesUnderlay = isAndroid || isIos;
+  if (isIos) setIosNativeUnderlayActive(true);
+  const unbindIosPip = isIos
+    ? registerIosNativePipController((wantStart) => {
+        if (stopped || failed) return false;
+        void player.send("pip", wantStart ? 1 : 0);
+        return true;
+      })
+    : () => {};
+  const stopRendering = usesUnderlay ? exposeTexture(player, host)
     : canvas ? renderFrames(player, canvas, clock, abort) : () => {};
   const unpip = subscribeNativePip(applyPlay);
   const unsubEngine = subscribeNativeEngine(() => {
@@ -213,7 +228,7 @@ export function startNative(
     handle, applyPlay,
     adjustFit() {
       const fit = read().fit;
-      if (isAndroid) void player.send("fit", fit === "fill" ? 2 : fit === "cover" ? 1 : 0);
+      if (usesUnderlay) void player.send("fit", fit === "fill" ? 2 : fit === "cover" ? 1 : 0);
     },
     cleanup() {
       initial.remember(clock.time, wanted);
@@ -221,7 +236,8 @@ export function startNative(
       window.clearTimeout(poll);
       window.removeEventListener(SLEEP_TIMER_FIRED_EVENT, sleep);
       document.removeEventListener("visibilitychange", applyPlay);
-      stopRendering(); unbind(); unpip(); unsubEngine();
+      stopRendering(); unbind(); unbindIosPip(); unpip(); unsubEngine();
+      if (isIos) setIosNativeUnderlayActive(false);
       clearDesktopVideoDimensions(owner);
       void player.close();
       for (const name of Object.keys(properties)) Reflect.deleteProperty(video, name);
