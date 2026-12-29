@@ -2,10 +2,7 @@
 
 ## 责任与边界
 
-播放子系统负责把 `api_play`/帖子播放接口返回的媒体地址变成一个可播放的
-`<video>`：选择 hls.js 或原生播放、管理播放/暂停意图、HLS 恢复、seek、播放时钟、
-全屏/画中画、观看进度和本地媒体传输。它同时服务首页/列表里的 Feed 播放器和图文详情的
-内嵌 `Player`。
+播放子系统负责把 `api_play`/帖子播放接口返回的媒体地址交付给统一原生播放引擎（桌面 `libmpv 2`、Android/TV `Media3`、iOS `MPVKit`/AVPlayer、HarmonyOS AVPlayer）或网页 `<video>`（hls.js / `flvPlayer`）：管理播放/暂停意图、硬/软解切换、音轨/字幕/章节、HLS 恢复、seek、倍速与定时关闭、自动连播、播放时钟、全屏/画中画、观看进度与本地媒体传输。它同时服务首页/列表里的 Feed 播放器、图文详情内嵌 `Player` 与 TV 播放页。
 
 不在这里负责：详情和标签门的请求策略（见 [feed-and-detail.md](feed-and-detail.md)）、
 上游线路选择与凭据（见 [upstream-lines.md](upstream-lines.md)）、网络代理与媒体字节
@@ -50,11 +47,17 @@
   [`balanceVolume.ts`](../../src/features/playback/balanceVolume.ts)、
   [`nextEpisodePreheat.ts`](../../src/features/playback/nextEpisodePreheat.ts)、
   [`useNextEpisodePrefetch.ts`](../../src/features/feed/useNextEpisodePrefetch.ts)。
-- 后端传输与原生音频会话：[`src-tauri/src/ios_media_http.rs`](../../src-tauri/src/ios_media_http.rs)、
+- 后端传输、统一原生播放后端与原生音频会话：[`src-tauri/src/native_player/mod.rs`](../../src-tauri/src/native_player/mod.rs)（[`mpv.rs`](../../src-tauri/src/native_player/mpv.rs)、[`android.rs`](../../src-tauri/src/native_player/android.rs)、[`ios.rs`](../../src-tauri/src/native_player/ios.rs)、[`ohos.rs`](../../src-tauri/src/native_player/ohos.rs) 及 [`ios_mpv_player.m`](../../src-tauri/src/ios_mpv_player.m)、[`ios_native_player.m`](../../src-tauri/src/ios_native_player.m)）、
+  [`src/features/playback/TrackMenu.tsx`](../../src/features/playback/TrackMenu.tsx)、
+  [`src/features/playback/AutoplaySetting.tsx`](../../src/features/playback/AutoplaySetting.tsx)、
+  [`src/features/playback/playbackRates.ts`](../../src/features/playback/playbackRates.ts)、
+  [`src-tauri/src/ios_media_http.rs`](../../src-tauri/src/ios_media_http.rs)、
   [`src-tauri/src/ios_media_session.rs`](../../src-tauri/src/ios_media_session.rs)、
   [`src-tauri/src/ios_media_session.m`](../../src-tauri/src/ios_media_session.m)、
   [`src-tauri/src/linux_http.rs`](../../src-tauri/src/linux_http.rs)、
   [`src-tauri/src/media/mod.rs`](../../src-tauri/src/media/mod.rs)、
+  [`src-tauri/src/media_flv.rs`](../../src-tauri/src/media_flv.rs)、
+  [`src-tauri/src/media_session.rs`](../../src-tauri/src/media_session.rs)、
   [`src-tauri/src/media_range.rs`](../../src-tauri/src/media_range.rs)、
   [`src-tauri/src/media/response.rs`](../../src-tauri/src/media/response.rs)、
   [`src-tauri/src/media/hls.rs`](../../src-tauri/src/media/hls.rs)、
