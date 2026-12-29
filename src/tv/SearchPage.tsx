@@ -3,7 +3,7 @@ import { api } from "../shared/api/api";
 import { isPostsOnlyCapabilities, resolveCardKind } from "../shared/api/cardKind";
 import type { VideoCard } from "../shared/api/types";
 import { tr, trDynamic, useLocale } from "../shared/i18n";
-import { organizationEntry, sourceDisplayName } from "../shared/model/sourceOrganization";
+import { groupIdsOf, organizationEntry, sourceDisplayName } from "../shared/model/sourceOrganization";
 import { useSourceOrganization } from "../shared/model/useSourceOrganization";
 import { readRecentSourceIds, RECENT_SOURCES_CHANGED_EVENT, STORAGE_KEYS } from "../shared/storage/storage";
 import { TvCoverImg, useTvLanCookieSync } from "./ui";
@@ -179,7 +179,7 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
   const { activeSource, sourceState } = useTvSource();
   const organization = useSourceOrganization();
   const [recentIds, setRecentIds] = useState<string[]>(() => readRecentSourceIds());
-  const [searchScope, setSearchScope] = useState<"current" | "multi">("current");
+  const [searchScope, setSearchScope] = useState<string>("current");
   const [crossItems, setCrossItems] = useState<CrossTvItem[]>([]);
   const [crossLoading, setCrossLoading] = useState(false);
   const [crossDone, setCrossDone] = useState(0);
@@ -201,26 +201,42 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
     () => (sourceState && sourceState !== "unsupported" ? sourceState.sources : []),
     [sourceState],
   );
-  const multiTargets = useMemo(() => {
+  const eligibleSources = useMemo(() => {
     const eligible = installedSources.filter((src) =>
       src.capabilities.search && (src.id === activeSource?.id || !organizationEntry(organization, src.id).archived),
     );
     const byId = new Map(eligible.map((src) => [src.id, src]));
-    const picked: typeof eligible = [];
+    const ordered: typeof eligible = [];
     const seen = new Set<string>();
     const add = (src?: (typeof eligible)[number]) => {
-      if (!src || seen.has(src.id) || picked.length >= 5) return;
+      if (!src || seen.has(src.id)) return;
       seen.add(src.id);
-      picked.push(src);
+      ordered.push(src);
     };
     if (activeSource?.id) add(byId.get(activeSource.id));
     for (const src of eligible) if (organizationEntry(organization, src.id).pinned) add(src);
     for (const id of recentIds) add(byId.get(id));
     for (const src of eligible) add(src);
-    return picked;
+    return ordered;
   }, [installedSources, activeSource?.id, organization, recentIds]);
-  const canMultiSearch = Boolean(onOpenCrossSource && multiTargets.length >= 2);
-  const multiMode = canMultiSearch && searchScope === "multi";
+  const tvScopes = useMemo(() => {
+    if (!onOpenCrossSource || eligibleSources.length < 2) return [];
+    const scopes: { value: string; label: string; targets: typeof eligibleSources }[] = [
+      { value: "current", label: tr("search.scopeCurrentSource"), targets: [] },
+      { value: "all", label: `${tr("search.scopeAllSources")} (${eligibleSources.length})`, targets: eligibleSources },
+    ];
+    for (const group of organization.groups) {
+      const members = eligibleSources.filter((src) => groupIdsOf(organizationEntry(organization, src.id)).includes(group.id));
+      if (members.length >= 1) {
+        scopes.push({ value: group.id, label: `${group.name} (${members.length})`, targets: members });
+      }
+    }
+    return scopes;
+  }, [onOpenCrossSource, eligibleSources, organization]);
+  const activeTvScope = tvScopes.find((item) => item.value === searchScope) ?? tvScopes[0] ?? null;
+  const multiTargets = activeTvScope?.targets ?? [];
+  const canMultiSearch = tvScopes.length >= 2;
+  const multiMode = canMultiSearch && activeTvScope !== null && activeTvScope.value !== "current";
   const openLanCookieSync = useTvLanCookieSync();
   const { syncing } = useContext(TvSiteAccessContext);
   const [selectedRecovery, setSelectedRecovery] = useState<CookieRecovery | null>(null);
@@ -456,14 +472,18 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
     <section className="tv-search" aria-label={tr("tv.initialsSearch")}>
       <header className="tv-search-head">
         <h1>{tr("common.search")}</h1>
-        {canMultiSearch && (
+        {canMultiSearch && activeTvScope && (
           <button
             data-tv-focus="search:scope"
             type="button"
             aria-pressed={multiMode}
-            onClick={() => setSearchScope((prev) => (prev === "multi" ? "current" : "multi"))}
+            onClick={() => {
+              const idx = tvScopes.findIndex((item) => item.value === activeTvScope.value);
+              const next = tvScopes[(idx + 1) % tvScopes.length];
+              if (next) setSearchScope(next.value);
+            }}
           >
-            {multiMode ? tr("search.scopeFrequentSources") : tr("search.scopeCurrentSource")}
+            {activeTvScope.label}
           </button>
         )}
         {!multiMode && !searchOnly && status.error ? (

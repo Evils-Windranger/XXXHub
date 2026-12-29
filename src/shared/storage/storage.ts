@@ -30,6 +30,8 @@ export const STORAGE_KEYS = {
   portraitDock: "hghubx_portrait_dock",
   danmakuConfig: "hghubx_danmaku_config_v1",
   danmakuBindings: "hghubx_danmaku_bindings_v1",
+  searchScope: "hghubx_search_scope_v1",
+  searchViewMode: "hghubx_search_view_v1",
 } as const;
 
 type StorageKey = typeof STORAGE_KEYS[keyof typeof STORAGE_KEYS];
@@ -114,6 +116,45 @@ export function writeLocaleBarDismissed(dismissed: boolean): void {
   try {
     if (dismissed) localStorage.setItem(STORAGE_KEYS.localeBarDismissed, "1");
     else localStorage.removeItem(STORAGE_KEYS.localeBarDismissed);
+  } catch {
+    /* 隐私模式或存储受限时保持内存态生效 */
+  }
+}
+
+export function readSearchScope(): string {
+  try {
+    const raw = (localStorage.getItem(STORAGE_KEYS.searchScope) ?? "").trim();
+    if (!raw) return "current";
+    return raw === "frequent" ? "all" : raw;
+  } catch {
+    return "current";
+  }
+}
+
+export function writeSearchScope(scope: string): void {
+  const normalized = scope.trim() || "current";
+  try {
+    if (normalized === "current") localStorage.removeItem(STORAGE_KEYS.searchScope);
+    else localStorage.setItem(STORAGE_KEYS.searchScope, normalized);
+  } catch {
+    /* 隐私模式或存储受限时保持内存态生效 */
+  }
+}
+
+export type CrossSearchViewMode = "grid" | "grouped";
+
+export function readSearchViewMode(): CrossSearchViewMode {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.searchViewMode) === "grouped" ? "grouped" : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+export function writeSearchViewMode(mode: CrossSearchViewMode): void {
+  try {
+    if (mode === "grid") localStorage.removeItem(STORAGE_KEYS.searchViewMode);
+    else localStorage.setItem(STORAGE_KEYS.searchViewMode, "grouped");
   } catch {
     /* 隐私模式或存储受限时保持内存态生效 */
   }

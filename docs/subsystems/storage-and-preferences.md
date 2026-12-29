@@ -97,6 +97,8 @@
 | `hghubx_mini_pip_v1` | — | 桌面三端迷你悬浮小窗（PiP）的位置与横竖屏尺寸偏好（`{ xRatio, yRatio, landscapeWidth?, landscapeHeight?, portraitWidth?, portraitHeight? }`，经 `readDesktopMiniPipPref()`/`writeDesktopMiniPipPref()` 读写，由 [`src/shared/model/desktopMiniPip.ts`](../../src/shared/model/desktopMiniPip.ts) 在拖动/缩放防抖后及退出前通过 `desktop_mini_pip_capture` 记录）；首次默认右下角边距 `24pt`，冷启动不自动进入小窗态，清缓存保留不删 |
 | `hghubx_danmaku_config_v1` | — | 自定义弹幕服务器列表（含单条 `allowLocalHttp` 开关）、全局启用、`autoMatchMode`（`selected`/`all`）、按源自动加载开关 `autoLoadSources`、透明度/字号/显示区域/流速/同屏上限、重复合并与类型/关键词屏蔽规则（清缓存保留不删） |
 | `hghubx_danmaku_bindings_v1` | — | 按 `${sourceId}:${videoId}` 缓存的弹幕剧集绑定与单集时间偏移（上限 200 条 LRU；清缓存保留不删） |
+| `hghubx_search_scope_v1` | — | 搜索页上次选中的跨源搜索范围（`all`、`pinned` 或分组 ID，默认 `current` 不写入；所选分组被删或不足双源时自动回退当前源） |
+| `hghubx_search_view_v1` | — | 跨源搜索结果视图模式（`grouped` 按源分组，默认 `grid` 综合网格不写入） |
 | `CONTENT_PREFERENCES_KEY` | — | 屏蔽标签、暂停过滤、隐藏无标签内容 |
 | `ACCOUNT_KEY` | — | 按 `[origin, user.id]` 分桶的账号本地副本 |
 | `CREDENTIAL_KEY`（`hghubx_credential_v1`） | — | v2 按源隔离凭据映射 `{ version: 2, bySource: Record<sourceId, { username, password, userId, origin, fields? }>, legacy? }`（向后兼容读取旧版 v1 扁平对象；`bySource` 与 `legacy` 均为空时调用 `removeItem` 删除该键），仅用于可静默重登源（登录表单不含 `code`/`captcha`/`turnstile`）的同源同账号 401 静默重登；无归属旧值与他源条目不用于重登 |
