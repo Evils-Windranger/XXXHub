@@ -221,6 +221,7 @@ export const CategoryHeroCarousel = memo(function CategoryHeroCarousel({
       data-tab-swipe-ignore=""
       onKeyDown={onHeroKeyDown}
     >
+      <div className="category-hero-ambient" aria-hidden="true" />
       <div
         ref={stageRef}
         className="category-hero-stage"
