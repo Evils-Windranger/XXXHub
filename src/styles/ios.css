@@ -433,8 +433,7 @@ html:not([data-ios-duo-bar-edge="right"]):not([data-ios-duo-bar-edge="left"]) .p
 .hg-recovery-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; }
 .hg-recovery-actions[data-variant="overlay"]:not([data-compact="true"]) { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .hg-recovery-actions[data-variant="overlay"]:not([data-compact="true"])[data-count="1"] { grid-template-columns:minmax(0,1fr); }
-.hg-recovery-actions[data-variant="overlay"]:not([data-compact="true"])[data-count="3"] > [data-recovery-wide="true"],
-.hg-recovery-actions[data-variant="overlay"]:not([data-compact="true"])[data-count="3"] > :last-child { grid-column:1 / -1; }
+.hg-recovery-actions[data-variant="overlay"]:not([data-compact="true"])[data-count="3"] > [data-recovery-wide="true"] { grid-column:1 / -1; }
 .hg-recovery-actions[data-variant="overlay"]:not([data-compact="true"]) > .hg-recovery-btn.ios-button { width:100%; min-width:0; min-inline-size:0 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ios-option-grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:8px; }
 .ios-option-grid > .ios-button { grid-column:span 6; width:100%; min-width:0; min-inline-size:0 !important; justify-content:center; }
@@ -929,6 +928,7 @@ html.theme-light .ios-sort-menu {
 .ios-score-badge svg { flex:none; }
 .ios-rank-cover .ios-score-badge { top:4px; right:4px; scale:.82; transform-origin:top right; }
 .ios-collection-links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:stretch; }
+.ios-collection-links > .ios-collection-link:last-child:nth-child(odd) { grid-column:1 / -1; }
 .ios-collection-link { display:flex; width:100%; min-width:0; min-height:60px; align-items:center; justify-content:flex-start; gap:12px; padding:12px 14px; text-align:left; }
 .ios-collection-icon { display:flex; width:36px; height:36px; flex-shrink:0; align-items:center; justify-content:center; border-radius:12px; }
 .ios-collection-title { display:block; font-size:14.5px; font-weight:var(--hg-fw-600, 600); line-height:1.375; }
