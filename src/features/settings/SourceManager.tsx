@@ -1300,7 +1300,7 @@ export default function SourceManager({
           {showFilterSelect && (
             <div className="flex items-center flex-wrap gap-2">
               <SourceSelect ref={sourceFilterRef} label={tr("source.filterVideoSources")}
-                value={activeFilter} onChange={setSourceFilter} className="flex-1" groups={[
+                value={activeFilter} onChange={setSourceFilter} className="flex-1 min-w-[168px]" groups={[
                   { options: [
                     { value: "all", label: tr("common.all") },
                     { value: "pinned", label: tr("source.pinned") },
