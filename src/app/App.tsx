@@ -298,46 +298,184 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   const index = activeIndex >= 0 ? activeIndex : fallbackIndex;
   const searchMorph = splitSearch && tab === "search";
   const dockState = useMobileSearchDockState();
-  const [searchInputFocused, setSearchInputFocused] = useState(false);
-  const [imeLift, setImeLift] = useState(0);
+  const navRef = useRef<HTMLElement>(null);
+  const searchShellRef = useRef<HTMLDivElement>(null);
+  const prevSearchMorphRef = useRef(searchMorph);
 
   useEffect(() => {
     setMobileSearchDockHosted(splitSearch);
     return () => setMobileSearchDockHosted(false);
   }, [splitSearch]);
 
-  useEffect(() => {
-    if (!searchMorph) {
-      setSearchInputFocused(false);
-      setImeLift(0);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const changed = prevSearchMorphRef.current !== searchMorph;
+    prevSearchMorphRef.current = searchMorph;
+    if (!nav || !changed) return;
+    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      delete nav.dataset.searchMorphing;
+      return;
     }
+    nav.dataset.searchMorphing = "true";
+    const shell = searchShellRef.current;
+    const clear = () => {
+      delete nav.dataset.searchMorphing;
+    };
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target === shell && event.propertyName === "width") clear();
+    };
+    shell?.addEventListener("transitionend", onEnd);
+    const timer = window.setTimeout(clear, 320);
+    return () => {
+      shell?.removeEventListener("transitionend", onEnd);
+      window.clearTimeout(timer);
+      delete nav.dataset.searchMorphing;
+    };
   }, [searchMorph]);
 
   useEffect(() => {
-    if (!searchMorph || !searchInputFocused || typeof window === "undefined") {
-      setImeLift(0);
+    const nav = navRef.current;
+    if (!nav || typeof window === "undefined") return;
+    const resetLift = () => {
+      nav.style.removeProperty("--search-ime-lift");
+      delete nav.dataset.imeLifted;
+      delete nav.dataset.imeTracking;
+      delete nav.dataset.imeAnimating;
+    };
+    if (!searchMorph) {
+      resetLift();
       return;
     }
-    const vv = window.visualViewport;
-    if (!vv) return;
+
     let rafId = 0;
+    let settleRafId = 0;
+    let trackTimer = 0;
+    let animTimer = 0;
+    let currentLift = 0;
+    let lastCommitTs = 0;
+    let basePadBottom = parseFloat(window.getComputedStyle(nav).paddingBottom) || 0;
+
+    const readEffectiveLift = (): number => {
+      const parent = nav.offsetParent instanceof HTMLElement ? nav.offsetParent : null;
+      const containerBottom = parent ? parent.getBoundingClientRect().bottom : window.innerHeight;
+      const vv = window.visualViewport;
+      const vvOverlap = vv
+        ? Math.max(0, Math.round(containerBottom - (vv.offsetTop + vv.height)))
+        : 0;
+      const nativeRaw = document.documentElement.style.getPropertyValue("--native-ime-overlap");
+      const nativeOverlap = nativeRaw ? Math.max(0, Math.round(parseFloat(nativeRaw) || 0)) : 0;
+      const raw = Math.max(vvOverlap > 20 ? vvOverlap : 0, nativeOverlap > 20 ? nativeOverlap : 0);
+      if (raw <= 0) return 0;
+      return Math.max(0, Math.round(raw + 8 - basePadBottom));
+    };
+
+    const reducedMotion = () =>
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+    const commitLift = (nextLift: number) => {
+      if (nextLift === currentLift) return;
+      if (currentLift > 0 && nextLift > 0 && Math.abs(nextLift - currentLift) <= 1) return;
+
+      const now = performance.now();
+      const dt = now - lastCommitTs;
+      const step = Math.abs(nextLift - currentLift);
+      const continuous =
+        !reducedMotion()
+        && lastCommitTs > 0
+        && dt > 0
+        && dt <= 90
+        && (currentLift > 0 || step < 140);
+
+      currentLift = nextLift;
+      lastCommitTs = now;
+
+      window.clearTimeout(trackTimer);
+      window.clearTimeout(animTimer);
+      if (continuous) {
+        nav.dataset.imeTracking = "true";
+        delete nav.dataset.imeAnimating;
+        trackTimer = window.setTimeout(() => {
+          delete nav.dataset.imeTracking;
+        }, 120);
+      } else {
+        delete nav.dataset.imeTracking;
+        if (!reducedMotion()) {
+          nav.dataset.imeAnimating = "true";
+          animTimer = window.setTimeout(() => {
+            delete nav.dataset.imeAnimating;
+          }, 270);
+        }
+      }
+
+      if (nextLift > 0) {
+        nav.style.setProperty("--search-ime-lift", `${nextLift}px`);
+        nav.dataset.imeLifted = "true";
+      } else {
+        nav.style.setProperty("--search-ime-lift", "0px");
+        delete nav.dataset.imeLifted;
+      }
+    };
+
     const syncLift = () => {
       rafId = 0;
-      const offset = Math.round(window.innerHeight - (vv.height + vv.offsetTop));
-      setImeLift(offset > 60 ? offset : 0);
+      if (currentLift === 0) {
+        basePadBottom = parseFloat(window.getComputedStyle(nav).paddingBottom) || 0;
+      }
+      const nextLift = readEffectiveLift();
+      if (currentLift === 0 && nextLift > 0) {
+        // Hold initial 0 -> >0 commit by one animation frame so Android ADJUST_RESIZE layout
+        // shrink and iOS visualViewport resize+scroll pairs coalesce cleanly without twitching.
+        if (!settleRafId) {
+          settleRafId = window.requestAnimationFrame(() => {
+            settleRafId = 0;
+            commitLift(readEffectiveLift());
+          });
+        }
+        return;
+      }
+      if (settleRafId) {
+        window.cancelAnimationFrame(settleRafId);
+        settleRafId = 0;
+      }
+      commitLift(nextLift);
     };
-    const onViewport = () => {
+
+    const scheduleSync = () => {
       if (!rafId) rafId = window.requestAnimationFrame(syncLift);
     };
-    syncLift();
-    vv.addEventListener("resize", onViewport);
-    vv.addEventListener("scroll", onViewport);
-    return () => {
-      vv.removeEventListener("resize", onViewport);
-      vv.removeEventListener("scroll", onViewport);
-      if (rafId) window.cancelAnimationFrame(rafId);
+
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === nav && event.propertyName === "transform") {
+        window.clearTimeout(animTimer);
+        delete nav.dataset.imeAnimating;
+      }
     };
-  }, [searchMorph, searchInputFocused]);
+
+    const vv = window.visualViewport;
+    const styleObserver = typeof MutationObserver === "function"
+      ? new MutationObserver(scheduleSync)
+      : null;
+    styleObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+
+    syncLift();
+    vv?.addEventListener("resize", scheduleSync);
+    vv?.addEventListener("scroll", scheduleSync);
+    window.addEventListener("resize", scheduleSync);
+    nav.addEventListener("transitionend", onTransitionEnd);
+
+    return () => {
+      vv?.removeEventListener("resize", scheduleSync);
+      vv?.removeEventListener("scroll", scheduleSync);
+      window.removeEventListener("resize", scheduleSync);
+      nav.removeEventListener("transitionend", onTransitionEnd);
+      styleObserver?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (settleRafId) window.cancelAnimationFrame(settleRafId);
+      window.clearTimeout(trackTimer);
+      window.clearTimeout(animTimer);
+      resetLift();
+    };
+  }, [searchMorph]);
   const glassRef = useRef<HTMLDivElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
   const glowRef = useRef<HTMLSpanElement>(null);
@@ -723,11 +861,8 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   const swipeMoving = swipe.visual.phase !== "idle";
   const glassCollapsed = effectiveShrunk || searchMorph;
   const dockPlaceholder = dockState.placeholder || tr("common.search");
-  const navStyle: CSSProperties | undefined = homeIdle || imeLift > 0
-    ? {
-        ...(homeIdle ? { "--idle-controls-opacity": homeIdle.fadeOpacity } : {}),
-        ...(imeLift > 0 ? { "--search-ime-lift": `${imeLift}px` } : {}),
-      } as CSSProperties
+  const navStyle: CSSProperties | undefined = homeIdle
+    ? { "--idle-controls-opacity": homeIdle.fadeOpacity } as CSSProperties
     : undefined;
 
   const glassElement = (
@@ -793,11 +928,10 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
   const activeItem = items[index] ?? items[0];
   const ActiveGlyph = activeItem?.Active ?? IHomeF;
 
-  return <nav className="hg-tabbar ios-mobile-nav" aria-label={tr("app.mainNavigation")} data-over-video={overVideo}
+  return <nav ref={navRef} className="hg-tabbar ios-mobile-nav" aria-label={tr("app.mainNavigation")} data-over-video={overVideo}
       data-split-search={splitSearch ? "true" : undefined}
       data-shrunk={effectiveShrunk ? "true" : undefined}
       data-search-morph={searchMorph ? "true" : undefined}
-      data-ime-lifted={imeLift > 0 ? "true" : undefined}
       data-swiping={swipeMoving ? "true" : undefined}
       data-home-nav-idle={idlePhase || undefined} inert={hidden || undefined} aria-hidden={hidden || undefined}
       style={navStyle}
@@ -853,7 +987,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
               <IBack size={20} />
             </Button>
           )}
-          <div className="ios-mobile-search-shell" data-expanded={searchMorph ? "true" : undefined}>
+          <div ref={searchShellRef} className="ios-mobile-search-shell" data-expanded={searchMorph ? "true" : undefined}>
             <Button
               type="button"
               className="ios-mobile-nav-item ios-mobile-search-orb"
@@ -869,7 +1003,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
                 setTab("search");
               }}
             >
-              <ISearch size={searchMorph ? 18 : 21} />
+              <ISearch size={20} />
               <span>{splitSearchItem.label}</span>
             </Button>
             {searchMorph && (
@@ -887,8 +1021,6 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
                   placeholder={dockPlaceholder}
                   value={dockState.query}
                   enterKeyHint="search"
-                  onFocus={() => setSearchInputFocused(true)}
-                  onBlur={() => setSearchInputFocused(false)}
                   onChange={(event) => changeMobileSearchDock(event.target.value)}
                   className="ios-mobile-search-morph-input"
                 />
@@ -896,6 +1028,7 @@ const TabBar = memo(function TabBar({ swipe, homeIdle, duoEdge = "bottom", onOpe
                   <Button
                     type="button"
                     aria-label={tr("common.clearSearch")}
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => clearMobileSearchDock()}
                     className="ios-icon-button ios-mobile-search-morph-clear"
                   >
@@ -1661,7 +1794,7 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
   const [wide, setWide] = useState(false);
   const [homeNavIdle, setHomeNavIdle] = useState<HomeNavIdle | null>(null);
   const [homeSeatedMounted, setHomeSeatedMounted] = useState(false);
-  const [shortLandscape, setShortLandscape] = useState(false);
+  const shortLandscape = duo.shortLandscape;
   const tabSwipePanesRef = useRef<Partial<Record<Tab, HTMLDivElement | null>>>({});
   const tabSwipePosRef = useRef(0);
   const [tabSwipeVisual, setTabSwipeVisual] = useState<TabSwipeVisual>(IDLE_TAB_SWIPE);
@@ -1781,20 +1914,17 @@ const AppBody = memo(function AppBody({ sourceOverlayOpen, onOpenSourceSwitcher 
     }
   }, [stack.length, fs, clean, locked]);
 
-  const splitModeRef = useRef(duo.splitMode);
-  splitModeRef.current = duo.splitMode;
   useLayoutEffect(() => {
     const el = mainRef.current;
     if (!el) return;
     const sync = () => {
       setWide(el.clientWidth >= 600);
-      setShortLandscape(el.clientWidth > el.clientHeight && el.clientHeight <= 520 && splitModeRef.current === "none");
     };
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     sync();
     return () => ro.disconnect();
-  }, [duo.splitMode]);
+  }, []);
 
   /* 全局键盘 */
   useEffect(() => {
