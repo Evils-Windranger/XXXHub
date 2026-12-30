@@ -2592,13 +2592,17 @@ impl LanRuntime {
             .get_session(session_id)
             .ok_or_else(|| crate::i18n_err::key("error.lanNotConnected"))?;
         let requested = payload.source_org.is_some();
+        let want_danmaku = payload.danmaku_config.is_some();
+        let want_proxy = payload.network_proxy.is_some();
         let full = self.full_source_org_with(&session.peer);
         let mut clean_out = sanitize_lan_sync_payload(payload, &self.source_store);
         clean_out.restrict_source_org(requested, full);
+        clean_out.restrict_opt_in_fields(want_danmaku, want_proxy);
         let resp: V2LibrarySyncResponse =
             post_encrypted_rpc(&session, "/v2/library/sync", &clean_out, 25).await?;
         let mut clean_remote = sanitize_lan_sync_payload(resp.remote_payload, &self.source_store);
         clean_remote.restrict_source_org(requested, full);
+        clean_remote.restrict_opt_in_fields(want_danmaku, want_proxy);
 
         if let Some(ref pid) = session.pair_id {
             let _ = self
@@ -3217,6 +3221,7 @@ mod tests {
             }),
             source_org: None,
             playback_prefs: None,
+            ..Default::default()
         });
 
         let mut a_libs = HashMap::new();
@@ -3259,7 +3264,9 @@ mod tests {
                         prefer_hevc: Some(true),
                         auto_line: Some(true),
                         line_by_source: Some(a_lines),
+                        ..Default::default()
                     }),
+                    ..Default::default()
                 },
             )
             .await

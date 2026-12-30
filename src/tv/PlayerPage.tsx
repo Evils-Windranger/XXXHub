@@ -37,12 +37,15 @@ import { focusElement, registerModalElement, useRemoteScope } from "./remote";
 import { TvModal, useTvLanCookieSync } from "./ui";
 import { TV_PLAYBACK_RATES, usePlaybackPreferences } from "./preferences";
 import {
+  clampSleepMinutes,
   clearSleepTimer,
   consumeSleepTimerEpisodeEnd,
   extendSleepTimer,
   formatSleepRemaining,
   setSleepTimerEndOfEpisode,
   setSleepTimerMinutes,
+  SLEEP_TIMER_MAX_MINUTES,
+  SLEEP_TIMER_MIN_MINUTES,
   SLEEP_TIMER_PRESETS,
   useSleepTimer,
 } from "../shared/model/sleepTimer";
@@ -291,6 +294,7 @@ export default function PlayerPage({
   const [modal, setModal] = useState<"tracks" | "parts" | "seasons" | "options" | "ended" | "handoff" | "danmaku" | null>(null);
   const resumeAfterSeasons = useRef(false);
   const [rate, setRate] = useState(initialRate);
+  const [customSleepMins, setCustomSleepMins] = useState(20);
   const [quality, setQuality] = useState<Quality>(initialQuality);
   const [selectedQualityId, setSelectedQualityId] = useState<string | null>(null);
   const [hlsLevels, setHlsLevels] = useState<HlsQualityLevel[]>([]);
@@ -1332,6 +1336,36 @@ export default function PlayerPage({
                 {tr("sleepTimer.extend15")}
               </button>
             )}
+          </div>
+          <div data-tv-region="player-sleep-custom" className="tv-sleep-custom-row">
+            {([-10, -5, 5, 10] as const).map((delta) => {
+              const disabled = delta < 0
+                ? customSleepMins <= SLEEP_TIMER_MIN_MINUTES
+                : customSleepMins >= SLEEP_TIMER_MAX_MINUTES;
+              return (
+                <button
+                  key={delta}
+                  type="button"
+                  data-tv-focus={`player:sleep:step:${delta}`}
+                  disabled={disabled}
+                  onClick={() => {
+                    setCustomSleepMins((prev) => clampSleepMinutes(prev + delta));
+                    interact();
+                  }}
+                >
+                  {delta < 0 ? tr("tv.sleepStepMinus", -delta) : tr("tv.sleepStepPlus", delta)}
+                </button>
+              );
+            })}
+            <span className="tv-sleep-custom-value">{tr("tv.sleepCustomLabel", customSleepMins)}</span>
+            <button
+              type="button"
+              className="tv-primary"
+              data-tv-focus="player:sleep:apply-custom"
+              onClick={() => { setSleepTimerMinutes(customSleepMins); interact(); }}
+            >
+              {tr("tv.sleepApplyCustom")}
+            </button>
           </div>
           <div data-tv-region="player-options-actions" className="tv-player-options-row">
             <button data-tv-focus="player:favorite" aria-pressed={favorite} disabled={!loaded || favoritePending} onClick={() => void toggleFavorite()}>

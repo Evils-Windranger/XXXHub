@@ -30,6 +30,45 @@ export function registerRemoteInterceptor(interceptor: RemoteInterceptor) {
   interceptors.push(interceptor);
   return () => { const index = interceptors.indexOf(interceptor); if (index >= 0) interceptors.splice(index, 1); };
 }
+const TEXT_INPUT_TYPES = new Set(["text", "search", "url", "password", "email", "tel", "number"]);
+
+export function isEditableTextInput(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
+  if (!element) return false;
+  if (element instanceof HTMLTextAreaElement) return !element.readOnly && !element.disabled;
+  if (element instanceof HTMLInputElement) {
+    const type = (element.type || "text").toLowerCase();
+    return TEXT_INPUT_TYPES.has(type) && !element.readOnly && !element.disabled;
+  }
+  return false;
+}
+
+function shouldPassKeyToTextInput(
+  event: KeyboardEvent,
+  key: RemoteKey | undefined,
+  active: HTMLInputElement | HTMLTextAreaElement,
+): boolean {
+  if (event.isComposing || event.keyCode === 229) return true;
+  if (!key) return true;
+  if (key.length === 1 && key >= "0" && key <= "9") return true;
+  if (event.key === " " || event.key === "Spacebar" || event.keyCode === 32) return true;
+  if (event.key === "Backspace" || event.keyCode === 8) return true;
+  if (key === "confirm") return true;
+  if (key === "left" || key === "right") {
+    const start = active.selectionStart;
+    const end = active.selectionEnd;
+    if (start === null || end === null) return false;
+    if (start !== end) return true;
+    return key === "left" ? start > 0 : end < active.value.length;
+  }
+  if ((key === "up" || key === "down") && active instanceof HTMLTextAreaElement) {
+    const start = active.selectionStart;
+    const end = active.selectionEnd;
+    if (start === null || end === null) return false;
+    return key === "up" ? start > 0 : end < active.value.length;
+  }
+  return false;
+}
+
 const selector = '[data-tv-focus]:not(:disabled), .hg-agreement button:not(:disabled)';
 const SCROLL_Y_SELECTOR = '.tv-page-scroll, .tv-detail-route, .tv-modal-body, .tv-settings-groups, .hg-agreement-scroll, .tv-agreement-review, .tv-pin-card, .qlb-scroll, [data-tv-scroll], [data-tv-scroll-id]';
 const SCROLL_X_SELECTOR = '.tv-shelf-track, .tv-tabs-rail, .tv-page-scroll, [data-tv-scroll-id]';
@@ -343,7 +382,10 @@ function navigate(key: RemoteKey, meta?: RemoteKeyMeta, surfaceRoot?: HTMLElemen
     focusElement(all[0]);
     return;
   }
-  if (key === "confirm") { active.click(); return; }
+  if (key === "confirm") {
+    if (!isEditableTextInput(active)) active.click();
+    return;
+  }
   if (key !== "up" && key !== "down" && key !== "left" && key !== "right") return;
   if (active.hasAttribute("data-tv-scroll") && (key === "up" || key === "down")) {
     const prev = active.scrollTop;
@@ -498,7 +540,16 @@ export function installRemoteController() {
     confirmHold = null;
   };
   window.addEventListener("keydown", event => {
+    if (event.isComposing || event.keyCode === 229) {
+      notifyActivity();
+      return;
+    }
     const key = eventKey(event);
+    const activeEl = document.activeElement;
+    if (isEditableTextInput(activeEl) && shouldPassKeyToTextInput(event, key, activeEl)) {
+      notifyActivity();
+      return;
+    }
     if (!key && event.key !== "Tab") {
       notifyActivity();
       if (interceptors.length > 0 && runInterceptors("other")) {
@@ -546,7 +597,13 @@ export function installRemoteController() {
     dispatch(key, { repeat: event.repeat }, true);
   }, true);
   window.addEventListener("keyup", event => {
+    if (event.isComposing || event.keyCode === 229) return;
     const key = eventKey(event);
+    const activeEl = document.activeElement;
+    if (isEditableTextInput(activeEl) && shouldPassKeyToTextInput(event, key, activeEl)) {
+      if (key) pressed.delete(key);
+      return;
+    }
     if (!onePerPress.has(key)) return;
     pressed.delete(key);
     if (key === "back") backReleased = performance.now();

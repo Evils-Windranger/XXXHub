@@ -2173,7 +2173,18 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
 }) {
   const { sourceState, activeSource, refreshSourceState } = useSourceState();
   const { accountScope, accountSync, favs, postFavs, mergePeerLibraries, exportSourceLibraries } = useAccount();
-  const { preferHevc, setPreferHevc } = usePreferences();
+  const {
+    preferHevc,
+    setPreferHevc,
+    skipIntroSecs,
+    setSkipIntroSecs,
+    skipOutroSecs,
+    setSkipOutroSecs,
+    hlsAdFilter,
+    setHlsAdFilter,
+    autoplayMode,
+    setAutoplayMode,
+  } = usePreferences();
   const toast = useToast();
   const { preferences: contentPrefs } = useContentPreferences();
   const [lanBgEnabled, setLanBgEnabled] = useState<boolean>(() => readLanBgSync());
@@ -2184,10 +2195,18 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
     activeSource,
     accountScope,
     preferHevc,
+    skipIntroSecs,
+    skipOutroSecs,
+    hlsAdFilter,
+    autoplayMode,
     contentPrefs,
     mergePeerLibraries,
     exportSourceLibraries,
     setPreferHevc,
+    setSkipIntroSecs,
+    setSkipOutroSecs,
+    setHlsAdFilter,
+    setAutoplayMode,
     refreshSourceState,
     toast,
     onIncomingHandoff,
@@ -2197,10 +2216,18 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
     activeSource,
     accountScope,
     preferHevc,
+    skipIntroSecs,
+    skipOutroSecs,
+    hlsAdFilter,
+    autoplayMode,
     contentPrefs,
     mergePeerLibraries,
     exportSourceLibraries,
     setPreferHevc,
+    setSkipIntroSecs,
+    setSkipOutroSecs,
+    setHlsAdFilter,
+    setAutoplayMode,
     refreshSourceState,
     toast,
     onIncomingHandoff,
@@ -2222,7 +2249,19 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
         if (line.base) lineBySource = { [ctx.activeSource.id]: line.base };
       } catch { /* optional */ }
     }
-    const { exportSourceOrganizationMap } = await import("../shared/lan/merge");
+    let networkProxy: LanSyncPayload["networkProxy"];
+    try {
+      const px = await api.proxyState();
+      if (px.mode === "custom" && px.url?.trim()) {
+        networkProxy = { mode: "custom", url: px.url.trim() };
+      } else if (px.mode === "system" || px.mode === "off") {
+        networkProxy = { mode: px.mode };
+      }
+    } catch { /* optional */ }
+    const [{ exportSourceOrganizationMap }, { exportDanmakuConfigForLan }] = await Promise.all([
+      import("../shared/lan/merge"),
+      import("../features/danmaku/danmakuStore"),
+    ]);
     const payload: LanSyncPayload = {
       libraries: ctx.exportSourceLibraries(ids),
       contentPrefs: {
@@ -2234,7 +2273,13 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
         preferHevc: ctx.preferHevc,
         autoLine: autoLineEnabled(),
         ...(lineBySource ? { lineBySource } : {}),
+        skipIntroSecs: ctx.skipIntroSecs,
+        skipOutroSecs: ctx.skipOutroSecs,
+        hlsAdFilter: ctx.hlsAdFilter,
+        autoplayNext: ctx.autoplayMode !== "off",
       },
+      danmakuConfig: exportDanmakuConfigForLan(ids),
+      ...(networkProxy ? { networkProxy } : {}),
     };
     await api.lanUpdateLocalSnapshot(payload).catch(() => {});
   }, []);
@@ -2354,10 +2399,21 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
         void pushGlobalLanSnapshot();
       }, 500);
     };
+    let unsubDanmaku: (() => void) | null = null;
+    let disposed = false;
+    void import("../features/danmaku/danmakuStore")
+      .then(({ subscribeDanmakuConfig }) => {
+        if (!disposed) unsubDanmaku = subscribeDanmakuConfig(onOrgChanged);
+      })
+      .catch(() => {});
     window.addEventListener("hg:source-org-changed", onOrgChanged);
+    window.addEventListener("hg:proxy-changed", onOrgChanged);
     return () => {
+      disposed = true;
       window.clearTimeout(timer);
+      unsubDanmaku?.();
       window.removeEventListener("hg:source-org-changed", onOrgChanged);
+      window.removeEventListener("hg:proxy-changed", onOrgChanged);
     };
   }, [
     lanBgEnabled,
@@ -2366,6 +2422,10 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
     postFavs.length,
     accountSync.favoritesKnown,
     preferHevc,
+    skipIntroSecs,
+    skipOutroSecs,
+    hlsAdFilter,
+    autoplayMode,
     contentPrefs.blockedTags,
     contentPrefs.pinnedTags,
     pushGlobalLanSnapshot,
@@ -2411,6 +2471,10 @@ const LanBackgroundSyncBridge = memo(function LanBackgroundSyncBridge({
           accountScope: ctx.accountScope,
           mergePeerLibraries: ctx.mergePeerLibraries,
           setPreferHevc: ctx.setPreferHevc,
+          setSkipIntroSecs: ctx.setSkipIntroSecs,
+          setSkipOutroSecs: ctx.setSkipOutroSecs,
+          setHlsAdFilter: ctx.setHlsAdFilter,
+          setAutoplayNext: (on) => ctx.setAutoplayMode(on ? (ctx.autoplayMode === "playlist" ? "playlist" : "series") : "off"),
         }))
         .then((summary) => {
           if (!disposed && summary) ctx.toast(summary, "ok", "lan-sync");

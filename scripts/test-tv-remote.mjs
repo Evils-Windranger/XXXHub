@@ -290,7 +290,10 @@ try {
     assert.deepEqual(matches.WDSJ.slice(0, 3), ["video:1", "video:4", "video:2"]); assert(matches.DSJ.includes("video:1")); assert.deepEqual(matches["wdai sj2"], ["video:5"]);
     for (const key of "WDSJ") await activate(page, `search:key:${key}`);
     await page.waitForTimeout(350); assert.equal(await activeKey(page), "search:key:J");
-    await page.waitForFunction(() => document.querySelector(".tv-search-query")?.textContent === "WDSJ");
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".tv-search-query");
+      return (el instanceof HTMLInputElement ? el.value : el?.textContent) === "WDSJ";
+    });
     await page.locator('[data-tv-focus="search:video:1"]').waitFor();
     await screenshot(page, "search-1280x720.png");
     assert.equal((await calls(page, "api_search")).length, 0); assert((await page.evaluate(() => window.__tvFixture.postMax)) <= 2);

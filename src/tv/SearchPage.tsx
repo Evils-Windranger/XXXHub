@@ -525,15 +525,32 @@ export default memo(function SearchPage({ source, paused, allowVideos = true, al
       </header>
       <div className="tv-search-layout">
         <div className="tv-search-input">
-          <output
-            className="tv-search-query"
+          <div
+            className="tv-search-query-wrap"
             data-filled={Boolean(query)}
-            aria-live="polite"
-            aria-label={tr("tv.currentSearch")}
+            data-tv-region="search-input"
+            data-tv-columns="1"
           >
             <ISearch />
-            <span><bdi dir="ltr">{query || tr("tv.pickLettersToSearch")}</bdi></span>
-          </output>
+            <input
+              type="search"
+              className="tv-search-query"
+              data-tv-focus="search:input"
+              aria-label={tr("tv.currentSearch")}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={48}
+              value={query}
+              placeholder={tr("tv.pickLettersToSearch")}
+              onChange={(e) => setQuery(e.target.value.slice(0, 48))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  setTerm(query);
+                }
+              }}
+            />
+          </div>
           <p className="tv-search-hint">{multiMode ? tr("tv.crossSearchHint") : tr("tv.pinyinHint")}</p>
           <SearchKeyboard
             onAppend={handleAppendKey}

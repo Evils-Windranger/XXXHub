@@ -6,11 +6,13 @@ import {
   type CacheStatsReport,
   type LineItem,
   type LineState,
+  type ProxyMode,
+  type ProxyProbe,
   type ProxyState,
   type SourceStateSnapshot,
 } from "../shared/api/api";
 import { IFilm, ILayers, ILink, ISettings, IGlobe, IInfo } from "../shared/ui/icons";
-import { formatUserError } from "../shared/api/errorFormat";
+import { classifyApiError, formatUserError } from "../shared/api/errorFormat";
 import {
   clearPlaybackLog,
   formatLogSize,
@@ -41,15 +43,20 @@ import {
 import { formatPackSize } from "../shared/i18n/packs";
 import { useContentPreferences } from "../shared/model/contentPreferences";
 import {
+  clampSleepMinutes,
   clearSleepTimer,
   extendSleepTimer,
   formatSleepRemaining,
   setSleepTimerEndOfEpisode,
   setSleepTimerMinutes,
+  SLEEP_TIMER_MAX_MINUTES,
+  SLEEP_TIMER_MIN_MINUTES,
   SLEEP_TIMER_PRESETS,
   sleepTimerActionKind,
   useSleepTimer,
 } from "../shared/model/sleepTimer";
+import { useDanmakuConfig } from "../features/danmaku/danmakuStore";
+import { composeProxyDraft, parseProxyDraft } from "../features/settings/proxyUrl";
 import { BOLD_TEXT_PREFERENCES, useBoldText } from "../shared/lib/boldText";
 import { autoLineEnabled } from "../shared/network/autoLine";
 import { Logo } from "../shared/ui/icons";
@@ -227,6 +234,15 @@ export default memo(function SettingsPage({
 
   const [lines, setLines] = useState<LineState | null>(null);
   const [proxy, setProxy] = useState<ProxyState | null>(null);
+  const [proxyModeDraft, setProxyModeDraft] = useState<ProxyMode>("system");
+  const [proxyUrlDraft, setProxyUrlDraft] = useState("");
+  const [proxyUserDraft, setProxyUserDraft] = useState("");
+  const [proxyPassDraft, setProxyPassDraft] = useState("");
+  const [proxyProbe, setProxyProbe] = useState<ProxyProbe | null>(null);
+  const [proxyTesting, setProxyTesting] = useState(false);
+  const [proxyError, setProxyError] = useState("");
+  const [customSleepMins, setCustomSleepMins] = useState(20);
+  const [blockedTagDraft, setBlockedTagDraft] = useState("");
   const [auto, setAuto] = useState(autoLineEnabled);
   const [sources, setSources] = useState<SourceStateSnapshot | null>(null);
   const [cacheInfo, setCacheInfo] = useState<CacheStatsReport | null>(null);
@@ -237,6 +253,7 @@ export default memo(function SettingsPage({
   const rootRef = useRef<HTMLDivElement>(null);
 
   const preferences = useContentPreferences();
+  const danmakuCfg = useDanmakuConfig();
   const display = useTvDisplay();
   const playback = usePlaybackPreferences();
   const boldText = useBoldText();
@@ -295,6 +312,13 @@ export default memo(function SettingsPage({
           if (current && token === generation) {
             setLines(l);
             setProxy(p);
+            const parsed = parseProxyDraft(p.url || "");
+            setProxyModeDraft(p.mode);
+            setProxyUrlDraft(parsed.address);
+            setProxyUserDraft(parsed.username);
+            setProxyPassDraft(parsed.password);
+            setProxyProbe(null);
+            setProxyError("");
             if (s) setSources(s);
           }
         })
@@ -783,6 +807,38 @@ export default memo(function SettingsPage({
                     </button>
                   )}
                 </div>
+                <div className="tv-sleep-custom-row" data-tv-region="sleep-timer-custom">
+                  {([-10, -5, -1, 1, 5, 10] as const).map((delta) => {
+                    const disabled = delta < 0
+                      ? customSleepMins <= SLEEP_TIMER_MIN_MINUTES
+                      : customSleepMins >= SLEEP_TIMER_MAX_MINUTES;
+                    return (
+                      <button
+                        key={delta}
+                        type="button"
+                        data-tv-focus={`sleep-custom-step-${delta}`}
+                        disabled={disabled}
+                        onClick={() => setCustomSleepMins((prev) => clampSleepMinutes(prev + delta))}
+                      >
+                        {delta < 0 ? tr("tv.sleepStepMinus", -delta) : tr("tv.sleepStepPlus", delta)}
+                      </button>
+                    );
+                  })}
+                  <span className="tv-sleep-custom-value" aria-live="polite">
+                    {tr("tv.sleepCustomLabel", customSleepMins)}
+                  </span>
+                  <button
+                    type="button"
+                    className="tv-primary"
+                    data-tv-focus="sleep-custom-apply"
+                    onClick={() => {
+                      setSleepTimerMinutes(customSleepMins);
+                      showInfo(tr("sleepTimer.setMinutes", customSleepMins));
+                    }}
+                  >
+                    {tr("tv.sleepApplyCustom")}
+                  </button>
+                </div>
               </div>
 
               <div className="tv-pref-card tv-pref-toggle-row" data-tv-region="oled-guard-toggle">
@@ -804,7 +860,15 @@ export default memo(function SettingsPage({
               <div className="tv-pref-card tv-pref-toggle-row" data-tv-region="danmaku-settings">
                 <div className="tv-pref-toggle-copy">
                   <h3>{tr("danmaku.title")}</h3>
-                  <p className="tv-pref-effect">{tr("danmaku.noServersShort")}</p>
+                  <p className="tv-pref-effect">
+                    {danmakuCfg.servers.length > 0
+                      ? tr(
+                        "danmaku.settingsSummary",
+                        danmakuCfg.servers.filter((s) => s.enabled).length,
+                        danmakuCfg.servers.length,
+                      )
+                      : tr("danmaku.noServersShort")}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1339,6 +1403,42 @@ export default memo(function SettingsPage({
                   </button>
                 </div>
                 <p className="tv-pref-effect">{tr("tv.blockTagsFromMoreOnA")}</p>
+                <div className="tv-input-row tv-settings-stack-gap" data-tv-region="blocked-tag-add-row">
+                  <input
+                    type="text"
+                    className="tv-input"
+                    data-tv-focus="blocked-tag-input"
+                    aria-label={tr("tv.blockedTags")}
+                    autoComplete="off"
+                    value={blockedTagDraft}
+                    placeholder={tr("tv.blockedTagPlaceholder")}
+                    onChange={(e) => setBlockedTagDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const val = blockedTagDraft.trim();
+                        if (val) {
+                          preferences.blockTags([val]);
+                          setBlockedTagDraft("");
+                        }
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="tv-primary"
+                    data-tv-focus="blocked-tag-add"
+                    disabled={!blockedTagDraft.trim()}
+                    onClick={() => {
+                      const val = blockedTagDraft.trim();
+                      if (!val) return;
+                      preferences.blockTags([val]);
+                      setBlockedTagDraft("");
+                    }}
+                  >
+                    {tr("common.add")}
+                  </button>
+                </div>
                 {preferences.preferences.blockedTags.length > 0 && (
                   <>
                     <div className="tv-options tv-settings-stack-gap" data-tv-region="blocked-tags-actions">
@@ -1387,29 +1487,161 @@ export default memo(function SettingsPage({
               </div>
 
               <h3 id="tv-proxy-label">{tr("network.proxyMode")}</h3>
-              <p className="tv-pref-effect">{tr("tv.networkProxyAccurateDesc")}</p>
+              <p className="tv-pref-effect">
+                {proxy?.effective
+                  ? `${tr("tv.networkProxyAccurateDesc")} · ${trDynamic(proxy.effective)}`
+                  : tr("tv.networkProxyAccurateDesc")}
+              </p>
               <div
                 className="tv-options"
                 role="radiogroup"
                 aria-labelledby="tv-proxy-label"
                 data-tv-region="proxy-options"
               >
-                {(["system", "off"] as const).map((mode) => (
+                {(["system", "custom", "off"] as const).map((mode) => (
                   <button
                     key={mode}
-                    disabled={busy}
+                    disabled={busy || proxyTesting}
                     role="radio"
-                    aria-checked={proxy?.mode === mode}
+                    aria-checked={proxyModeDraft === mode}
                     data-tv-focus={`proxy-${mode}`}
-                    onClick={() => void run(async () => {
-                      setProxy(await api.proxySet(mode, ""));
-                      window.dispatchEvent(new Event("hg:proxy-changed"));
-                    })}
+                    onClick={() => {
+                      setProxyError("");
+                      setProxyProbe(null);
+                      if (mode === "custom") {
+                        setProxyModeDraft("custom");
+                        return;
+                      }
+                      setProxyModeDraft(mode);
+                      void run(async () => {
+                        const next = await api.proxySet(mode, "");
+                        setProxy(next);
+                        window.dispatchEvent(new Event("hg:proxy-changed"));
+                      });
+                    }}
                   >
-                    {mode === "system" ? tr("tv.followSystemProxy") : tr("common.direct")}
+                    {mode === "system"
+                      ? tr("tv.followSystemProxy")
+                      : mode === "custom"
+                        ? tr("common.custom")
+                        : tr("common.direct")}
                   </button>
                 ))}
               </div>
+              {proxyModeDraft === "custom" && (
+                <div className="tv-proxy-card">
+                  <div className="tv-dm-form" data-tv-region="proxy-custom-fields" data-tv-columns="1">
+                    <input
+                      type="url"
+                      className="tv-input"
+                      data-tv-focus="proxy-url-input"
+                      aria-label={tr("network.proxyUrl")}
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={busy || proxyTesting}
+                      value={proxyUrlDraft}
+                      placeholder="http://192.168.1.2:7890"
+                      onChange={(e) => { setProxyUrlDraft(e.target.value); setProxyError(""); setProxyProbe(null); }}
+                    />
+                    <div className="tv-proxy-auth-grid" data-tv-region="proxy-custom-auth" data-tv-columns="2">
+                      <input
+                        type="text"
+                        className="tv-input"
+                        data-tv-focus="proxy-user-input"
+                        aria-label={tr("network.proxyUsername")}
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={busy || proxyTesting}
+                        value={proxyUserDraft}
+                        placeholder={`${tr("network.proxyUsername")} (${tr("account.optional")})`}
+                        onChange={(e) => { setProxyUserDraft(e.target.value); setProxyError(""); setProxyProbe(null); }}
+                      />
+                      <input
+                        type="password"
+                        className="tv-input"
+                        data-tv-focus="proxy-pass-input"
+                        aria-label={tr("network.proxyPassword")}
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={busy || proxyTesting}
+                        value={proxyPassDraft}
+                        placeholder={`${tr("network.proxyPassword")} (${tr("account.optional")})`}
+                        onChange={(e) => { setProxyPassDraft(e.target.value); setProxyError(""); setProxyProbe(null); }}
+                      />
+                    </div>
+                  </div>
+                  <p className="tv-dm-muted">{tr("network.supportsHttpHttpsAndSocksOn")}</p>
+                  <div className="tv-options" data-tv-region="proxy-custom-actions">
+                    <button
+                      type="button"
+                      data-tv-focus="proxy-custom-test"
+                      disabled={busy || proxyTesting}
+                      onClick={() => {
+                        const composed = composeProxyDraft(proxyUrlDraft, proxyUserDraft, proxyPassDraft);
+                        if (!composed.ok) {
+                          setProxyError(tr(composed.errorKey));
+                          return;
+                        }
+                        setProxyError("");
+                        setProxyProbe(null);
+                        setProxyTesting(true);
+                        void api.proxyTest("custom", composed.url)
+                          .then((res) => setProxyProbe(res))
+                          .catch((e) => setProxyError(formatSettingsError(e, tr("network.proxyCheckFailed"))))
+                          .finally(() => setProxyTesting(false));
+                      }}
+                    >
+                      {proxyTesting ? tr("network.testing") : tr("network.testConnection")}
+                    </button>
+                    <button
+                      type="button"
+                      className="tv-primary"
+                      data-tv-focus="proxy-custom-save"
+                      disabled={busy || proxyTesting}
+                      onClick={() => {
+                        const composed = composeProxyDraft(proxyUrlDraft, proxyUserDraft, proxyPassDraft);
+                        if (!composed.ok) {
+                          setProxyError(tr(composed.errorKey));
+                          return;
+                        }
+                        setProxyError("");
+                        void run(async () => {
+                          const next = await api.proxySet("custom", composed.url);
+                          setProxy(next);
+                          const parsed = parseProxyDraft(next.url || "");
+                          setProxyUrlDraft(parsed.address);
+                          setProxyUserDraft(parsed.username);
+                          setProxyPassDraft(parsed.password);
+                          window.dispatchEvent(new Event("hg:proxy-changed"));
+                        }, tr("network.proxySettingsSaved", tr("common.custom")));
+                      }}
+                    >
+                      {tr("network.saveProxy")}
+                    </button>
+                    <button
+                      type="button"
+                      data-tv-focus="proxy-custom-lan"
+                      disabled={busy || proxyTesting}
+                      onClick={() => { setGroup("sync"); setToast(null); }}
+                    >
+                      {tr("tv.receiveProxyViaLan")}
+                    </button>
+                  </div>
+                  {proxyError && <p role="alert" className="tv-dm-status is-err">{proxyError}</p>}
+                  {proxyProbe && (
+                    <p role="status" className={`tv-dm-status ${proxyProbe.ok ? "is-ok" : "is-err"}`}>
+                      {proxyProbe.ok
+                        ? tr("network.availableMs", proxyProbe.ms)
+                        : tr(
+                          "network.connectionFailed",
+                          proxyProbe.error
+                            ? classifyApiError(proxyProbe.error).message
+                            : (proxyProbe.status ? `HTTP ${proxyProbe.status}` : tr("network.pleaseCheckTheAddressAndNetwork")),
+                        )}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <h3 id="tv-cache-limit-label">{tr("settings.cacheLimit")}</h3>
               <p>
@@ -1659,7 +1891,16 @@ export default memo(function SettingsPage({
           onDone={(msg) => { setPinModal(null); showInfo(msg); }}
         />
       )}
-      {danmakuModal && <TvDanmakuSettingsModal onClose={() => setDanmakuModal(false)} />}
+      {danmakuModal && (
+        <TvDanmakuSettingsModal
+          onClose={() => setDanmakuModal(false)}
+          onGoSync={() => {
+            setDanmakuModal(false);
+            setGroup("sync");
+            setToast(null);
+          }}
+        />
+      )}
 
       {clearBlockedConfirm && (
         <TvModal
