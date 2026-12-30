@@ -9,6 +9,7 @@ import {
   type ProxyState,
   type SourceStateSnapshot,
 } from "../shared/api/api";
+import { IFilm, ILayers, ILink, ISettings, IGlobe, IInfo } from "../shared/ui/icons";
 import { formatUserError } from "../shared/api/errorFormat";
 import {
   clearPlaybackLog,
@@ -90,6 +91,10 @@ const GROUPS = [
   "about",
 ] as const;
 type SettingsGroup = (typeof GROUPS)[number];
+
+const GROUP_ICONS = {
+  playback: IFilm, sources: ILayers, sync: ILink, general: ISettings, network: IGlobe, about: IInfo,
+} as const;
 
 const GROUP_LABELS: Record<SettingsGroup, MessageKey> = {
   playback: N_("tv.settingsGroup.playbackDisplay"),
@@ -480,17 +485,18 @@ export default memo(function SettingsPage({
       <header className="tv-page-heading"><h1>{tr("nav.settings")}</h1></header>
       <div ref={rootRef} className="tv-settings">
         <div className="tv-settings-groups" data-tv-region="settings-groups" data-tv-columns="1">
-          {GROUPS.map((id) => (
-            <button
+          {GROUPS.map((id) => {
+            const Icon = GROUP_ICONS[id];
+            return <button
               key={id}
               data-tv-focus={`settings-${id}`}
               aria-pressed={group === id}
               onClick={() => { setGroup(id); setToast(null); }}
             >
-              {tr(GROUP_LABELS[id])}
+              <Icon /><span>{tr(GROUP_LABELS[id])}</span>
               {id === "about" && hasUpdate && <span className="tv-badge">{tr("tv.new2")}</span>}
-            </button>
-          ))}
+            </button>;
+          })}
         </div>
 
         <section className="tv-settings-options">

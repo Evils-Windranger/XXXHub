@@ -295,6 +295,8 @@
 | 2026-12-30 | 分类入口与轮播密度 | 手机首屏只露出部分入口，宽屏片架下移 | 入口强制单行横滚，轮播在大屏仍上下排列 | 入口依容器换行，按内容区宽度切换轮播布局；用长片名及多频道在窄屏、平板和桌面复核 | `src/features/category/CategoryHeroCarousel.tsx`、`src/styles/ios.css`；常驻回归待核实 |
 | 2026-12-30 | 窄屏安全留白 | 标题栏与滚动区未保留足够的安全留白 | 将组件间距套用到全局页面边距 | 视口、容器与降级值均保留 18px 下限，左右安全区独立叠加 | `scripts/test-ui-feedback.mjs` |
 | 2026-12-30 | macOS 内置 LGPL `libmpv` 缺 `_cfstr_from_cstr` | `stage-desktop-libmpv.mjs` 在 `dlopen` `libmpv.2.dylib` 时报 `symbol not found in flat namespace '_cfstr_from_cstr'` | `mpv v0.41.0` `meson.build` 将 `osdep/utils-mac.c` 放在 `if features['cocoa']` 下，关闭 `cocoa` 但开启 `coreaudio` 时 `ao_coreaudio_utils.c`/`ao_coreaudio_properties.c` 缺失 `cfstr_*` 符号，且未传 `-Wl,-undefined,error` 导致链接期未拦截 | macOS 无 Cocoa 构建 `libmpv` 时将 `osdep/utils-mac.c` 移入 `if darwin` 并开启 `-Db_lundef=true` 与 `-Wl,-undefined,error`，确保 `arm64` 与交叉编译 `x86_64` 在链接期即强制零未定义符号 | [`scripts/build-macos-libmpv-lgpl.sh`](../scripts/build-macos-libmpv-lgpl.sh) |
+| 2026-12-30 | TV 片架焦点越界与旧内核侧栏 | 行尾按右跳到下一排，末排按下误入设置，旧内核侧栏仅显示图标 | 片架边缘回退到全页几何选点，侧栏展开仅靠 `:focus-within` | 片架按行声明边界，跨排按屏幕列定位，侧栏用焦点事件展开；在慢副片架、长按和无原生懒加载条件下复核 | `src/tv/remote.ts`、`src/tv/TvApp.tsx`、`src/tv/HomePage.tsx`；常驻回归待核实 |
+| 2026-12-30 | TV 推荐提前展示与详情返回 | 慢排行期间从详情返回会再次请求推荐 | 已展示的推荐与副片架共用完成标记，返回时被清空 | 同一加载身份保留已展示推荐，返回时只补副片架；检查推荐请求计数与焦点位置 | `src/tv/HomePage.tsx`；常驻回归待核实 |
 
 新回归的追加方式：
 

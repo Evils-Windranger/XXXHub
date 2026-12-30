@@ -288,7 +288,9 @@ export function focusElement(element?: HTMLElement | null, hint?: FocusHint) {
       const pTop = pr.top + shiftY;
       const delta = yr.top - pTop;
       if (delta > 0 && eBottom + delta <= yr.bottom) {
-        nextScrollTop = Math.max(0, nextScrollTop - delta);
+        // Restore the overscan inset as well when the entire first shelf fits.
+        nextScrollTop = section?.classList.contains("tv-shelf") && eBottom + nextScrollTop <= yr.bottom
+          ? 0 : Math.max(0, nextScrollTop - delta);
       }
     }
   }
@@ -303,6 +305,31 @@ export function useRemoteScope(scope: Scope) {
   useLayoutEffect(() => registerRemoteScope({ id: scope.id, priority: scope.priority, onKey: (key, meta) => ref.current.onKey(key, meta) }), [scope.id, scope.priority]);
 }
 export const registerStartupBack = (handler: () => void) => registerRemoteScope({ id: "startup", priority: 1000, onKey: key => { if (key === "back") { handler(); return true; } } });
+
+// Each home shelf scrolls independently. Move to the closest screen column
+// in the adjacent shelf, not to a guessed global neighbour (or the sidebar).
+function moveBetweenShelves(region: HTMLElement, active: HTMLElement, down: boolean) {
+  const page = region.closest(".tv-page-scroll");
+  if (!page) return false;
+  const shelves = Array.from(page.querySelectorAll<HTMLElement>(".tv-shelf-track"));
+  const step = down ? 1 : -1;
+  for (let i = shelves.indexOf(region) + step; i >= 0 && i < shelves.length; i += step) {
+    const items = focusables(shelves[i]);
+    if (!items.length) continue;
+    const from = active.getBoundingClientRect();
+    const center = from.left + from.right;
+    let nearest = 0, distance = Infinity;
+    for (let j = 0; j < items.length; j++) {
+      const rect = items[j].getBoundingClientRect();
+      const delta = Math.abs(rect.left + rect.right - center);
+      if (delta < distance) { distance = delta; nearest = j; }
+    }
+    focusElement(items[nearest], { region: shelves[i].dataset.tvRegion || "", index: nearest });
+    return true;
+  }
+  // Stop at the bottom, but allow Up to reach retry or source controls.
+  return down;
+}
 
 // Explicit region/grid coordinates decide within rows; geometry is used only to
 // choose between regions, never to reorder cards in a row or a five-column grid.
@@ -380,14 +407,32 @@ function navigate(key: RemoteKey, meta?: RemoteKeyMeta, surfaceRoot?: HTMLElemen
     focusElement(peers[target], region ? { region: region.dataset.tvRegion || "", index: target } : undefined);
     return;
   }
+  const shelf = region?.classList.contains("tv-shelf-track");
+  const contentRail = shelf || region?.classList.contains("tv-tabs-rail") || region?.classList.contains("tv-grid");
+  if (region && index >= 0 && root === document) {
+    if (region.classList.contains("tv-sidebar") && key !== "right") return;
+    if (contentRail && key === "right") return;
+    if (contentRail && key === "left") {
+      if (!meta?.repeat && performance.now() - lastContentLeftAt >= 260) {
+        focusElement(document.querySelector<HTMLElement>('.tv-sidebar button[aria-current="page"]:not(:disabled)'));
+      }
+      return;
+    }
+    if (shelf && (key === "up" || key === "down") && moveBetweenShelves(region, active, key === "down")) return;
+  }
   const all = focusables(root);
   const a = active.getBoundingClientRect(), ax = (a.left + a.right) / 2, ay = (a.top + a.bottom) / 2;
   const horizontal = key === "left" || key === "right", sign = key === "left" || key === "up" ? -1 : 1;
   // Prevent held/rapid Left presses at a row's leading edge from spilling straight into the sidebar <nav>.
   const blockNavLeft = key === "left" && !active.closest("nav") && (Boolean(meta?.repeat) || performance.now() - lastContentLeftAt < 260);
-  const candidates = all.filter(item => item !== active && (!region || item.closest('[data-tv-region]') !== region) && (!blockNavLeft || !item.closest("nav"))).map(item => {
+  let chosen: HTMLElement | undefined;
+  let best = Infinity, preferred = false;
+  for (const item of all) {
+    if (item === active || (region && item.closest("[data-tv-region]") === region)) continue;
+    if ((blockNavLeft && item.closest("nav")) || (contentRail && item.closest(".tv-sidebar"))) continue;
     const b = item.getBoundingClientRect(), dx = (b.left + b.right) / 2 - ax, dy = (b.top + b.bottom) / 2 - ay;
     const forward = (horizontal ? dx : dy) * sign, across = Math.abs(horizontal ? dy : dx);
+    if (forward <= 2) continue;
     const edgeGap = horizontal
       ? (sign > 0 ? b.left - a.right : a.left - b.right)
       : (sign > 0 ? b.top - a.bottom : a.top - b.bottom);
@@ -395,14 +440,16 @@ function navigate(key: RemoteKey, meta?: RemoteKeyMeta, surfaceRoot?: HTMLElemen
     const perpGap = horizontal
       ? Math.max(0, b.top - a.bottom, a.top - b.bottom)
       : Math.max(0, b.left - a.right, a.left - b.right);
-    const prefer = item.hasAttribute("data-tv-prefer") ? 1 : 0;
-    return { item, forward, prefer, score: forwardDist + perpGap * 3 + across * 0.15 };
-  }).filter(item => item.forward > 2).sort((u, v) => {
-    const diff = u.score - v.score;
-    if (Math.abs(diff) <= 4 && u.prefer !== v.prefer) return v.prefer - u.prefer;
-    return diff;
-  });
-  const chosen = candidates[0]?.item;
+    const prefer = item.hasAttribute("data-tv-prefer");
+    const score = forwardDist + perpGap * 3 + across * 0.15;
+    // Keep the original four-pixel preferred-target tie break and DOM order.
+    const breakTie = Math.abs(score - best) <= 4 && prefer !== preferred;
+    if (breakTie ? prefer : score < best) {
+      chosen = item;
+      best = score;
+      preferred = prefer;
+    }
+  }
   if (chosen && key === "left" && !active.closest("nav") && !chosen.closest("nav")) {
     lastContentLeftAt = performance.now();
   }
@@ -716,13 +763,24 @@ function applyPendingRestore(): boolean {
   const exact = all.find(el => el.dataset.tvFocus === saved.id && (!saved.region || el.closest<HTMLElement>('[data-tv-region]')?.dataset.tvRegion === saved.region));
   const target = exact || peers[Math.min(Math.max(saved.index,0),peers.length-1)];
   if (!target) return false;
-  for (const scroll of saved.scroll) { const el = Array.from(root.querySelectorAll<HTMLElement>('[data-tv-scroll-id]')).find(e => visible(e) && e.dataset.tvScrollId === scroll.id); if (el) { el.scrollTop = scroll.top; el.scrollLeft = scroll.left; } }
+  const scrollers = new Map<string, HTMLElement>();
+  const containers = root.querySelectorAll<HTMLElement>("[data-tv-scroll-id]");
+  for (let i = 0; i < containers.length; i++) {
+    const el = containers[i];
+    const id = el.dataset.tvScrollId!;
+    if (!scrollers.has(id) && visible(el)) scrollers.set(id, el);
+  }
+  for (const scroll of saved.scroll) {
+    const el = scrollers.get(scroll.id);
+    if (el) { el.scrollTop = scroll.top; el.scrollLeft = scroll.left; }
+  }
   pendingRestore = undefined;
   focusElement(target);
   return true;
 }
-export function focusContent(page: string): boolean {
-  const root = surface();
+export function focusContent(page: string, within?: HTMLElement): boolean {
+  const boundary = surface();
+  const root = within && boundary.contains(within) ? within : boundary;
   const nonNav = focusables(root).filter(el => !el.closest("nav"));
   if (!nonNav.length) return false;
   pendingRestore = undefined;
