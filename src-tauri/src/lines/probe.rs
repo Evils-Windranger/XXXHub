@@ -262,16 +262,32 @@ pub async fn auto_pick() -> Value {
     if origins.is_empty() {
         return json!({ "base": "", "tier": "none", "ms": 0, "reason": "no-source", "candidates": [] });
     }
+    let skip_mirrors = super::mirror::active_mirrors_unsupported();
+    let wake_mirrors = Arc::new(tokio::sync::Notify::new());
     let mut mirrors_set = tokio::task::JoinSet::new();
-    mirrors_set.spawn(mirrors());
+    if !skip_mirrors {
+        let wake = Arc::clone(&wake_mirrors);
+        mirrors_set.spawn(async move {
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(450)) => {}
+                _ = wake.notified() => {}
+            }
+            mirrors().await
+        });
+    }
     let mut hits = vec![probe_hit_with_timeout("main", &origins[0], MAIN_AUTO_PROBE_TIMEOUT).await];
     if hits[0].ok {
         mirrors_set.abort_all();
         return pick_from_hits(&hits);
     }
-    let listing = match mirrors_set.join_next().await {
-        Some(Ok(res)) => res,
-        _ => Err(crate::i18n_err::key("error.lineMirrorTaskAborted")),
+    wake_mirrors.notify_one();
+    let listing = if skip_mirrors {
+        Err("SRC_UNSUPPORTED:discoverMirrors".to_string())
+    } else {
+        match mirrors_set.join_next().await {
+            Some(Ok(res)) => res,
+            _ => Err(crate::i18n_err::key("error.lineMirrorTaskAborted")),
+        }
     };
     let items = listing
         .as_ref()

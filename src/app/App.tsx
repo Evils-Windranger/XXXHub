@@ -3029,9 +3029,8 @@ const App = memo(function App() {
       if (ev.payload.sourceId && ev.payload.sourceId !== activeSource?.id) {
         pendingHandoffOriginSourceRef.current = activeSource?.id;
         setPendingHandoffNav(ev);
-        await api.sourceActivate(ev.payload.sourceId);
-        notifySourceChanged();
-        refreshSourceState();
+        const next = await api.sourceActivate(ev.payload.sourceId);
+        notifySourceChanged(next);
       } else {
         openHandoffPage(ev);
       }
@@ -3042,7 +3041,7 @@ const App = memo(function App() {
     } finally {
       setHandoffBusy(false);
     }
-  }, [handoffBusy, activeSource?.id, refreshSourceState, openHandoffPage, toast]);
+  }, [handoffBusy, activeSource?.id, openHandoffPage, toast]);
 
   useEffect(() => {
     if (!sourceSwitchAvailable) return;

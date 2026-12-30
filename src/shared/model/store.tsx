@@ -440,6 +440,7 @@ type Store = {
   user: User | null; setUser: (u: User | null, origin?: string) => void;
   accountScope: string; accountSync: { busy: boolean; error: string; authError: boolean; lastSynced: number; favoritesKnown: boolean };
   accountGeneration: () => number;
+  sessionReady: boolean;
   syncAccount: (options?: { manual?: boolean }) => Promise<void>;
   setCollected: (kind: "video" | "post", id: number, on: boolean, knownEpisodes?: number) => Promise<void>;
   setLiked: (kind: "video" | "post", id: number, ep: number, on: boolean) => Promise<void>;
@@ -591,7 +592,7 @@ export type PlaybackChromeState = Pick<Store, "theater" | "setTheater" | "fs" | 
 export type PlaybackAudioState = Pick<Store, "muted" | "setMuted" | "volume" | "setVolume">;
 export type PlaybackUiState = PlaybackChromeState & PlaybackAudioState;
 export type LoginModalState = Pick<Store, "loginOpen" | "setLoginOpen">;
-export type AccountScopeState = Pick<Store, "accountScope" | "accountGeneration">;
+export type AccountScopeState = Pick<Store, "accountScope" | "accountGeneration" | "sessionReady">;
 export type AccountState = Pick<
   Store,
   | "user" | "setUser" | "setLoginOpen" | "logout"
@@ -884,6 +885,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [strictSecurityReady, setStrictSecurityReady] = useState(false);
   const [securityPending, setSecurityPending] = useState(false);
   const [sourceState, setSourceState] = useState<SourceStateSnapshot | null | "unsupported">(null);
+  const [sessionReady, setSessionReady] = useState(true);
+  const sessionReadyRef = useRef(sessionReady);
+  sessionReadyRef.current = sessionReady;
+  const bootInFlightRef = useRef(false);
   const sourceReqRef = useRef(0);
   const loadedSourceIdRef = useRef<string | null | undefined>(undefined);
   const loadedSourceRevRef = useRef<string | undefined>(undefined);
@@ -953,6 +958,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const sourceChanged = prevSourceId !== undefined && (prevSourceId !== nextSourceId || prevSourceRev !== nextSourceRev);
       const shouldBump = pendingEpochBumpRef.current || sourceChanged;
       pendingEpochBumpRef.current = false;
+      if (sourceChanged) {
+        const nextReady = !nextSource?.capabilities.account;
+        sessionReadyRef.current = nextReady;
+        setSessionReady(nextReady);
+      }
       accountRef.current.setGuestSource(nextSourceId);
       accountRef.current.setAccountEnabled(nextSource ? !!nextSource.capabilities.account : false);
       accountRef.current.setAccountFeatures(resolveAccountFeatures(nextSource));
@@ -968,6 +978,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } else {
       pendingEpochBumpRef.current = false;
+      sessionReadyRef.current = true;
+      setSessionReady(true);
       accountRef.current.setGuestSource(null);
       accountRef.current.setAccountEnabled(true);
       accountRef.current.setAccountFeatures(DEFAULT_ACCOUNT_FEATURES);
@@ -1156,10 +1168,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Run app_boot AFTER useLayoutEffect has updated guestSourceId & generation,
       // so setGuestSource cannot invalidate restoreSession when switching back to a logged-in source.
       readBootRef.current();
+    } else if (!sessionReady && !bootInFlightRef.current) {
+      if (!capabilities.account || sourceState === "unsupported") {
+        sessionReadyRef.current = true;
+        setSessionReady(true);
+      } else {
+        readBootRef.current();
+      }
     }
     prevSourceIdRef.current = nextId;
     prevSourceSigRef.current = activeSourceSig;
-  }, [sourceState, activeSource?.id, activeSourceSig]);
+  }, [sourceState, activeSource?.id, activeSourceSig, capabilities.account, sessionReady]);
 
   useEffect(() => claimSystemThemeOwner(), []);
 
@@ -1239,10 +1258,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const readBoot = () => {
       const current = ++request;
+      bootInFlightRef.current = true;
       const generation = accountRef.current.generation();
       const bootReq = current === 1
         ? (takePreloadedBoot<Awaited<ReturnType<typeof api.boot>>>() ?? api.boot())
         : api.boot();
+      const finishBoot = () => {
+        if (!active || current !== request) return;
+        bootInFlightRef.current = false;
+        sessionReadyRef.current = true;
+        setSessionReady(true);
+      };
       void bootReq.then(async (r) => {
         while (resolveSourceReadyRef.current) {
           await sourceReadyPromiseRef.current;
@@ -1258,7 +1284,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setStrictSecurityReady(true);
         }
         setCliRelaxed(!!r.cli_relaxed);
-      }).catch(() => { /* 离线也能用 */ });
+        finishBoot();
+      }).catch(() => {
+        /* 离线也能用 */
+        finishBoot();
+      });
     };
     readBootRef.current = readBoot;
     readBoot();
@@ -1642,9 +1672,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     loginOpen, setLoginOpen,
   }), [loginOpen, setLoginOpen]);
 
+  const effectiveSessionReady = sessionReady || !capabilities.account;
   const accountScopeValue = useMemo<AccountScopeState>(() => ({
-    accountScope: account.accountScope, accountGeneration: account.generation,
-  }), [account.accountScope, account.generation]);
+    accountScope: account.accountScope, accountGeneration: account.generation, sessionReady: effectiveSessionReady,
+  }), [account.accountScope, account.generation, effectiveSessionReady]);
 
   const accountValue = useMemo<AccountState>(() => ({
     user, setUser, setLoginOpen, logout,
@@ -1727,13 +1758,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...navigationValue,
     activateSourceAndPush,
     ...accountValue,
+    sessionReady: effectiveSessionReady,
     ...loginModalValue,
     ...playbackChromeValue,
     ...playbackAudioValue,
     ...sourceStateValue,
     get history() { return getHistorySnapshot(); },
     get toasts() { return toastList; }, toast,
-  }), [preferencesValue, searchHistoryValue, navigationValue, activateSourceAndPush, accountValue, loginModalValue, playbackChromeValue, playbackAudioValue, sourceStateValue, toast]);
+  }), [preferencesValue, searchHistoryValue, navigationValue, activateSourceAndPush, accountValue, effectiveSessionReady, loginModalValue, playbackChromeValue, playbackAudioValue, sourceStateValue, toast]);
 
   return (
     <SourceStateCtx.Provider value={sourceStateValue}>
